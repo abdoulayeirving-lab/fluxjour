@@ -1,0 +1,6 @@
+﻿Wave logo: https://www.wave.com/img/nav-logo.png
+Orange logo: https://www.orange.ci/particuliers/resources/img/master-logo.svg
+MTN MoMo logo: https://momo.mtn.com/wp-content/uploads/sites/15/2022/07/MoMo-App-Badge-Flat-RGB.png
+Moov Africa logo: https://www.moov-africa.ci/wp-content/uploads/2025/08/LOGO-MOOV-AFRICA_Plan-de-travail-1.png
+Visa and Mastercard marks: Font Awesome Free 6.7.2, Fonticons, Inc., CC BY 4.0. https://fontawesome.com/license/free
+The payment flows remain simulated; provider logos are used for identification only.
