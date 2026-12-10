@@ -6,6 +6,7 @@ import {
   notifications,
 } from "@/db/schema";
 import { formatCurrency } from "@/lib/format";
+import { sendPushNotification } from "@/lib/push";
 import { MS_PER_DAY } from "@/lib/yield";
 
 export type NotificationType =
@@ -72,7 +73,7 @@ export async function createNotification(
     createdAt?: Date;
   }
 ): Promise<void> {
-  await db
+  const [created] = await db
     .insert(notifications)
     .values({
       userId,
@@ -84,7 +85,33 @@ export async function createNotification(
       dedupeKey: input.dedupeKey ?? null,
       createdAt: input.createdAt ?? new Date(),
     })
-    .onConflictDoNothing({ target: notifications.dedupeKey });
+    .onConflictDoNothing({ target: notifications.dedupeKey })
+    .returning({
+      id: notifications.id,
+      title: notifications.title,
+      body: notifications.body,
+      link: notifications.link,
+    });
+
+  if (created) {
+    await deliverPushNotification(userId, created);
+  }
+}
+
+async function deliverPushNotification(
+  userId: string,
+  notification: {
+    id: string;
+    title: string;
+    body: string;
+    link: string | null;
+  }
+): Promise<void> {
+  try {
+    await sendPushNotification(userId, notification);
+  } catch (error) {
+    console.error("Push notification delivery error:", error);
+  }
 }
 
 /**
@@ -170,7 +197,7 @@ export async function syncRenewalNotifications(userId: string): Promise<void> {
     return true;
   });
 
-  await db
+  const inserted = await db
     .insert(notifications)
     .values(
       uniqueInserts.map((n) => ({
@@ -183,7 +210,32 @@ export async function syncRenewalNotifications(userId: string): Promise<void> {
         dedupeKey: n.dedupeKey,
       }))
     )
-    .onConflictDoNothing({ target: notifications.dedupeKey });
+    .onConflictDoNothing({ target: notifications.dedupeKey })
+    .returning({
+      id: notifications.id,
+      title: notifications.title,
+      body: notifications.body,
+      link: notifications.link,
+    });
+
+  await Promise.all(
+    inserted.map((notification) =>
+      deliverPushNotification(userId, notification)
+    )
+  );
+}
+
+export async function syncAllRenewalNotifications(): Promise<number> {
+  const activeUsers = await db
+    .selectDistinct({ userId: investments.userId })
+    .from(investments)
+    .where(eq(investments.status, "active"));
+
+  for (const { userId } of activeUsers) {
+    await syncRenewalNotifications(userId);
+  }
+
+  return activeUsers.length;
 }
 
 export async function markNotificationRead(

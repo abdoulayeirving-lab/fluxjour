@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 import { FluxJourLogo } from "@/components/logo";
 import { useToast } from "@/components/toast-provider";
+import { formatCurrency } from "@/lib/format";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
@@ -75,6 +76,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       notify(
         mode === "login"
           ? "Content de vous revoir sur FluxJour."
+          : data.referralBonusGranted
+            ? `Compte créé. Votre prime de ${formatCurrency(data.referralRewardCents)} et celle de votre parrain ont été créditées.`
           : "Votre compte FluxJour est prêt ! Alimentez votre portefeuille pour investir.",
         "success"
       );

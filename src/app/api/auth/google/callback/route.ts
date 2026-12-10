@@ -16,6 +16,7 @@ import {
 import {
   createUserWithReferralCode,
   getActiveReferrerByCode,
+  InvalidReferralCodeError,
   normalizeReferralCode,
 } from "@/lib/referrals";
 
@@ -136,6 +137,9 @@ export async function GET(request: Request) {
     response.cookies.delete(GOOGLE_REFERRAL_COOKIE);
     return response;
   } catch (error) {
+    if (error instanceof InvalidReferralCodeError) {
+      return referralError(request);
+    }
     console.error("Google OAuth error:", error);
     return loginError(request, "google_unavailable");
   }

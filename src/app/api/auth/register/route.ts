@@ -14,7 +14,9 @@ import { safeEvaluateBadges } from "@/lib/badges";
 import {
   createUserWithReferralCode,
   getActiveReferrerByCode,
+  InvalidReferralCodeError,
   REFERRAL_CODE_PATTERN,
+  REFERRAL_REWARD_CENTS,
 } from "@/lib/referrals";
 
 const registerSchema = z.object({
@@ -108,10 +110,18 @@ export async function POST(request: Request) {
       {
         user: toSafeUser(created),
         message: "Compte créé avec succès.",
+        referralBonusGranted: Boolean(referrer),
+        referralRewardCents: referrer ? REFERRAL_REWARD_CENTS : 0,
       },
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof InvalidReferralCodeError) {
+      return NextResponse.json(
+        { error: "Ce code de parrainage n'est pas valide." },
+        { status: 400 }
+      );
+    }
     const pgCode =
       (error as { code?: string; cause?: { code?: string } })?.code ??
       (error as { cause?: { code?: string } })?.cause?.code;

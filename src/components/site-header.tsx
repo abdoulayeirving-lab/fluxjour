@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   GraduationCap,
   Award,
+  BriefcaseBusiness,
   Receipt,
   UserPlus,
 } from "lucide-react";
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Accueil", icon: Home },
   { href: "/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
   { href: "/plans", label: "Plans", icon: Layers },
+  { href: "/investments", label: "Investissements", icon: BriefcaseBusiness },
   { href: "/apprentissage", label: "Apprentissage", icon: GraduationCap },
 ];
 

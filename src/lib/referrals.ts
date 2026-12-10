@@ -1,12 +1,20 @@
 import crypto from "crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { users, type User } from "@/db/schema";
+import { transactions, users, type User } from "@/db/schema";
+import { generateTxReference } from "@/lib/yield";
 
 export const REFERRAL_REWARD_CENTS = 150_000;
 export const REFERRAL_CODE_PATTERN = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 const REFERRAL_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 type NewUser = Omit<typeof users.$inferInsert, "referralCode">;
+
+export class InvalidReferralCodeError extends Error {
+  constructor() {
+    super("Referral code is no longer available.");
+    this.name = "InvalidReferralCodeError";
+  }
+}
 
 export function normalizeReferralCode(value: string | null | undefined) {
   const code = value?.trim().toUpperCase() ?? "";
@@ -32,13 +40,86 @@ export async function createUserWithReferralCode(
   values: NewUser
 ): Promise<User | null> {
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const [created] = await db
-      .insert(users)
-      .values({ ...values, referralCode: generateReferralCode() })
-      .onConflictDoNothing()
-      .returning();
+    const result = await db.transaction(async (tx) => {
+      let referrerId: string | null = null;
+      if (values.referredByUserId) {
+        const [referrer] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(
+            and(
+              eq(users.id, values.referredByUserId),
+              inArray(users.role, ["user", "admin"]),
+              eq(users.status, "active")
+            )
+          )
+          .for("update");
+        if (!referrer) return { kind: "invalid-referral" as const };
+        referrerId = referrer.id;
+      }
 
-    if (created) return created;
+      const now = new Date();
+      const [created] = await tx
+        .insert(users)
+        .values({
+          ...values,
+          ...(referrerId
+            ? {
+                availableBalanceCents:
+                  (values.availableBalanceCents ?? 0) +
+                  REFERRAL_REWARD_CENTS,
+                referralRewardedAt: now,
+              }
+            : {}),
+          referralCode: generateReferralCode(),
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!created) return { kind: "conflict" as const };
+
+      if (referrerId) {
+        await tx
+          .update(users)
+          .set({
+            availableBalanceCents: sql`${users.availableBalanceCents} + ${REFERRAL_REWARD_CENTS}`,
+          })
+          .where(eq(users.id, referrerId));
+
+        await tx.insert(transactions).values([
+          {
+            userId: created.id,
+            reference: generateTxReference("REF"),
+            type: "referral_bonus",
+            direction: "credit",
+            amountCents: REFERRAL_REWARD_CENTS,
+            status: "completed",
+            methodLabel: "Parrainage FluxJour",
+            description: "Prime reçue à la création de votre compte",
+            metadata: { referrerUserId: referrerId },
+            createdAt: now,
+          },
+          {
+            userId: referrerId,
+            reference: generateTxReference("REF"),
+            type: "referral_bonus",
+            direction: "credit",
+            amountCents: REFERRAL_REWARD_CENTS,
+            status: "completed",
+            methodLabel: "Parrainage FluxJour",
+            description: "Prime après la création du compte de votre filleul",
+            metadata: { referredUserId: created.id },
+            createdAt: now,
+          },
+        ]);
+      }
+
+      return { kind: "created" as const, user: created };
+    });
+
+    if (result.kind === "created") return result.user;
+    if (result.kind === "invalid-referral") {
+      throw new InvalidReferralCodeError();
+    }
 
     const [existingEmail] = await db
       .select({ id: users.id })
@@ -58,7 +139,7 @@ export async function getActiveReferrerByCode(referralCode: string) {
     .where(
       and(
         eq(users.referralCode, referralCode),
-        eq(users.role, "user"),
+        inArray(users.role, ["user", "admin"]),
         eq(users.status, "active")
       )
     )

@@ -10,14 +10,35 @@ import {
   Clock,
   Flame,
   Info,
+  Loader2,
   Send,
   TrendingUp,
   X,
 } from "lucide-react";
 import { cn, formatRelativeFR } from "@/lib/format";
 import type { AppNotification } from "@/lib/notifications";
+import { useToast } from "@/components/toast-provider";
 
 type FilterTab = "all" | "renewal" | "badge";
+type BrowserPushStatus =
+  | "checking"
+  | "enabled"
+  | "disabled"
+  | "denied"
+  | "unsupported";
+
+function decodeVapidPublicKey(value: string): ArrayBuffer {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const decoded = window.atob(base64);
+  const buffer = new ArrayBuffer(decoded.length);
+  const bytes = new Uint8Array(buffer);
+
+  for (let index = 0; index < decoded.length; index += 1) {
+    bytes[index] = decoded.charCodeAt(index);
+  }
+  return buffer;
+}
 
 const FILTER_TABS: Array<{ id: FilterTab; label: string }> = [
   { id: "all", label: "Tout" },
@@ -61,10 +82,14 @@ function typeLabel(type: string): string {
 }
 
 export function NotificationBell({ enabled }: { enabled: boolean }) {
+  const { notify } = useToast();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [pushStatus, setPushStatus] =
+    useState<BrowserPushStatus>("checking");
+  const [pushBusy, setPushBusy] = useState(false);
   const [filter, setFilter] = useState<FilterTab>("all");
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -144,6 +169,128 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
     void load();
   }
 
+  async function refreshBrowserPushStatus() {
+    if (
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window)
+    ) {
+      setPushStatus("unsupported");
+      return;
+    }
+
+    try {
+      const registration = await navigator.serviceWorker.getRegistration("/");
+      const subscription = await registration?.pushManager.getSubscription();
+      setPushStatus(
+        subscription
+          ? "enabled"
+          : Notification.permission === "denied"
+            ? "denied"
+            : "disabled"
+      );
+    } catch (error) {
+      console.error("Browser push status check failed:", error);
+      setPushStatus("disabled");
+    }
+  }
+
+  async function toggleBrowserPush() {
+    if (
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window)
+    ) {
+      setPushStatus("unsupported");
+      return;
+    }
+
+    setPushBusy(true);
+    try {
+      if (pushStatus === "enabled") {
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (!subscription) {
+          setPushStatus("disabled");
+          return;
+        }
+
+        const response = await fetch("/api/push/subscriptions", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: subscription.endpoint }),
+        });
+        if (!response.ok) {
+          throw new Error("Impossible de désactiver les notifications.");
+        }
+
+        await subscription.unsubscribe();
+        setPushStatus("disabled");
+        notify("Notifications du navigateur désactivées.", "success");
+        return;
+      }
+
+      const permission =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushStatus(permission === "denied" ? "denied" : "disabled");
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.register("/sw.js", {
+        scope: "/",
+        updateViaCache: "none",
+      });
+      await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      let createdSubscription = false;
+
+      if (!subscription) {
+        const keyResponse = await fetch("/api/push/vapid-public-key", {
+          cache: "no-store",
+        });
+        if (!keyResponse.ok) {
+          throw new Error("Les notifications push ne sont pas configurées.");
+        }
+
+        const { publicKey } = (await keyResponse.json()) as {
+          publicKey: string;
+        };
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeVapidPublicKey(publicKey),
+        });
+        createdSubscription = true;
+      }
+
+      const response = await fetch("/api/push/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(subscription),
+      });
+      if (!response.ok) {
+        if (createdSubscription) await subscription.unsubscribe();
+        throw new Error("Impossible d'enregistrer cet appareil.");
+      }
+
+      setPushStatus("enabled");
+      notify("Notifications du navigateur activées.", "success");
+    } catch (error) {
+      console.error("Browser push subscription failed:", error);
+      setPushStatus("disabled");
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Impossible de configurer les notifications du navigateur.",
+        "error"
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   const visibleItems = items.filter((n) => {
     if (filter === "renewal")
       return n.type === "renewal" || n.type === "renewal_soon";
@@ -163,8 +310,12 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
       <button
         type="button"
         onClick={() => {
-          setOpen((v) => !v);
-          if (!open) void load();
+          const nextOpen = !open;
+          setOpen(nextOpen);
+          if (nextOpen) {
+            void load();
+            void refreshBrowserPushStatus();
+          }
         }}
         aria-expanded={open}
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} non lues)` : ""}`}
@@ -212,6 +363,41 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-800">
+                Notifications du navigateur
+              </p>
+              <p className="mt-0.5 text-[10px] text-slate-500">
+                {pushStatus === "enabled"
+                  ? "Actives sur cet appareil."
+                  : pushStatus === "denied"
+                    ? "Autorisez-les dans les paramètres du navigateur."
+                    : pushStatus === "unsupported"
+                      ? "Non prises en charge par ce navigateur."
+                      : pushStatus === "checking"
+                        ? "Vérification..."
+                        : "Recevez les alertes même si le site est fermé."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void toggleBrowserPush()}
+              disabled={
+                pushBusy ||
+                pushStatus === "checking" ||
+                pushStatus === "denied" ||
+                pushStatus === "unsupported"
+              }
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pushBusy ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : null}
+              {pushStatus === "enabled" ? "Désactiver" : "Activer"}
+            </button>
           </div>
 
           {/* Filtres */}

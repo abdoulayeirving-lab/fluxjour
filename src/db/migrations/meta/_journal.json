@@ -29,6 +29,13 @@
       "when": 1796916800732,
       "tag": "0003_referral_program",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796925091501,
+      "tag": "0004_third_luminals",
+      "breakpoints": true
     }
   ]
 }

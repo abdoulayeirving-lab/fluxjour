@@ -32,17 +32,30 @@ export function ReferralsClient({
   bonusTotalCents,
 }: ReferralsClientProps) {
   const [copied, setCopied] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const [codeCopyError, setCodeCopyError] = useState("");
   const origin = useSyncExternalStore(
     subscribeToBrowserOrigin,
     getBrowserOrigin,
     getServerOrigin
   );
   const referralPath = `/register?ref=${encodeURIComponent(referralCode)}`;
-  const message = `Rejoins FluxJour avec mon lien. Nous recevrons chacun 1 500 FCFA après ton premier investissement réussi.`;
+  const message = `Rejoins FluxJour avec mon lien. Nous recevrons chacun 1 500 FCFA dès la création de ton compte avec ce code.`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
     `${message} ${origin}${referralPath}`
   )}`;
+
+  async function copyReferralCode() {
+    try {
+      await navigator.clipboard.writeText(referralCode);
+      setCodeCopied(true);
+      setCodeCopyError("");
+    } catch {
+      setCodeCopied(false);
+      setCodeCopyError("La copie a échoué. Sélectionnez le code pour le copier.");
+    }
+  }
 
   async function copyReferralLink() {
     try {
@@ -69,15 +82,49 @@ export function ReferralsClient({
               Invitez un proche, gagnez ensemble
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Partagez votre lien. Après son premier investissement réussi,
-              vous recevez chacun 1 500 FCFA dans votre portefeuille.
+              Partagez votre lien. Dès qu&apos;un proche crée son compte avec
+              votre code, vous recevez chacun 1 500 FCFA dans votre portefeuille.
             </p>
           </div>
 
           <div className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 lg:w-[360px]">
             <label
-              htmlFor="referral-link"
+              htmlFor="referral-code"
               className="text-xs font-semibold text-slate-600"
+            >
+              Votre code de parrainage
+            </label>
+            <div className="mt-2 flex gap-2">
+              <input
+                id="referral-code"
+                type="text"
+                readOnly
+                value={referralCode}
+                onFocus={(event) => event.currentTarget.select()}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-base font-bold tracking-[0.18em] text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+              />
+              <button
+                type="button"
+                onClick={copyReferralCode}
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+              >
+                {codeCopied ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                {codeCopied ? "Code copié" : "Copier"}
+              </button>
+            </div>
+            {codeCopyError && (
+              <p role="status" className="mt-2 text-xs text-red-700">
+                {codeCopyError}
+              </p>
+            )}
+
+            <label
+              htmlFor="referral-link"
+              className="mt-4 block text-xs font-semibold text-slate-600"
             >
               Votre lien de parrainage
             </label>
@@ -131,7 +178,7 @@ export function ReferralsClient({
         />
         <StatCard
           icon={<Check className="h-4 w-4" />}
-          label="Validés"
+          label="Primes versées"
           value={rewardedCount.toString()}
           accent
         />
@@ -158,16 +205,16 @@ export function ReferralsClient({
             </p>
           </li>
           <li>
-            <span className="font-semibold text-slate-900">Il investit</span>
+            <span className="font-semibold text-slate-900">Il s&apos;inscrit</span>
             <p className="mt-1 leading-relaxed">
-              Votre code est associé à son compte lors de son inscription.
+              Votre code est associé à son compte lors de la création.
             </p>
           </li>
           <li>
             <span className="font-semibold text-slate-900">Vous recevez</span>
             <p className="mt-1 leading-relaxed">
-              Après son premier investissement réussi, 1 500 FCFA sont crédités
-              à chacun, une seule fois.
+              Dès que son compte est créé, 1 500 FCFA sont crédités à chacun,
+              une seule fois.
             </p>
           </li>
         </ol>

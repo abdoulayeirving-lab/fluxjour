@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { investmentPlans, investments, transactions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -252,7 +252,7 @@ export async function POST(request: Request) {
           .where(
             and(
               eq(users.id, investor.referredByUserId),
-              eq(users.role, "user"),
+              inArray(users.role, ["user", "admin"]),
               eq(users.status, "active")
             )
           )

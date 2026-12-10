@@ -13,12 +13,13 @@ export const dynamic = "force-dynamic";
 
 export default async function ReferralsPage() {
   const user = await getCurrentUser();
+  const canRefer = user?.role === "user" || user?.role === "admin";
   let referralCode = "";
   let invitedCount = 0;
   let rewardedCount = 0;
   let bonusTotalCents = 0;
 
-  if (user?.role === "user") {
+  if (canRefer) {
     const [[profile], [referralStats], [bonusStats]] = await Promise.all([
       db
         .select({ referralCode: users.referralCode })
@@ -62,7 +63,7 @@ export default async function ReferralsPage() {
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] pb-20 md:pb-0">
       <SiteHeader user={user} isAdmin={user ? isAdminUser(user) : false} />
       <main className="flex-1">
-        {user?.role === "user" && referralCode ? (
+        {canRefer && referralCode ? (
           <ReferralsClient
             referralCode={referralCode}
             invitedCount={invitedCount}

@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BriefcaseBusiness,
   Home,
-  Layers,
   LayoutDashboard,
+  TrendingUp,
+  Users,
   UserRound,
 } from "lucide-react";
 import { cn } from "@/lib/format";
@@ -13,13 +15,20 @@ import { cn } from "@/lib/format";
 const TABS = [
   { href: "/", label: "Accueil", icon: Home, highlight: false },
   { href: "/dashboard", label: "Bord", icon: LayoutDashboard, highlight: false },
-  { href: "/plans", label: "Packs", icon: Layers, highlight: true },
+  { href: "/plans", label: "Investir", icon: TrendingUp, highlight: true },
   { href: "/account", label: "Mon compte", icon: UserRound, highlight: false },
 ];
 
 const AUTHENTICATED_TABS = [
   { href: "/dashboard", label: "Accueil", icon: Home, highlight: false },
-  { href: "/plans", label: "Packs", icon: Layers, highlight: true },
+  { href: "/plans", label: "Investir", icon: TrendingUp, highlight: true },
+  {
+    href: "/investments",
+    label: "Investissement",
+    icon: BriefcaseBusiness,
+    highlight: false,
+  },
+  { href: "/referrals", label: "Parrainage", icon: Users, highlight: false },
   { href: "/account", label: "Mon compte", icon: UserRound, highlight: false },
 ];
 
@@ -41,16 +50,14 @@ export function MobileBottomNav({
       <div
         className={cn(
           "mx-auto grid h-16 max-w-md items-center px-1",
-          isAuthenticated ? "grid-cols-3" : "grid-cols-4"
+          isAuthenticated ? "grid-cols-5" : "grid-cols-4"
         )}
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive =
             tab.href === "/account"
-              ? pathname === "/wallet" ||
-                pathname.startsWith("/wallet/") ||
-                pathname === "/history" ||
+              ? pathname === "/history" ||
                   pathname.startsWith("/history/") ||
                   pathname === "/weekly-report" ||
                   pathname.startsWith("/weekly-report/") ||
