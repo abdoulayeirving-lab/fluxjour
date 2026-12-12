@@ -35,6 +35,7 @@ interface LiveChartPoint {
 const LIVE_WINDOW_MS = 60 * 60 * 1000;
 const LIVE_STEP_MS = 30 * 1000;
 const MINUTE_MS = 60 * 1000;
+const IRREGULAR_GROWTH_BUCKET_MS = 2 * MINUTE_MS;
 const MIN_LIVE_ZOOM_MINUTES = 1;
 const MAX_LIVE_ZOOM_MINUTES = LIVE_WINDOW_MS / MINUTE_MS;
 
@@ -189,6 +190,16 @@ function getEstimatedYieldCents(
   }, 0);
 }
 
+function getIrregularGrowthMultiplier(timestamp: number) {
+  let value = Math.floor(timestamp / IRREGULAR_GROWTH_BUCKET_MS) | 0;
+  value = Math.imul(value ^ (value >>> 16), 0x7feb352d);
+  value = Math.imul(value ^ (value >>> 15), 0x846ca68b);
+  value ^= value >>> 16;
+  const variation = ((value >>> 0) / 0xffffffff) * 2 - 1;
+
+  return 1 + variation * 0.45;
+}
+
 function buildLiveSeries(
   investments: EnrichedInvestment[],
   startMs: number,
@@ -203,10 +214,31 @@ function buildLiveSeries(
 
   if (endMs > startMs) timestamps.push(endMs);
 
-  return timestamps.map((timestamp) => ({
+  let previousEstimateCents = 0;
+  let irregularEstimateCents = 0;
+  const irregularPoints = timestamps.map((timestamp) => {
+    const estimateCents = getEstimatedYieldCents(
+      investments,
+      timestamp,
+      startMs
+    );
+    const accruedSincePreviousPoint = Math.max(
+      0,
+      estimateCents - previousEstimateCents
+    );
+    irregularEstimateCents +=
+      accruedSincePreviousPoint * getIrregularGrowthMultiplier(timestamp);
+    previousEstimateCents = estimateCents;
+
+    return { timestamp, irregularEstimateCents };
+  });
+  const finalEstimateCents = previousEstimateCents;
+  const normalizationFactor =
+    irregularEstimateCents > 0 ? finalEstimateCents / irregularEstimateCents : 0;
+
+  return irregularPoints.map(({ timestamp, irregularEstimateCents: value }) => ({
     timestamp,
-    estimatedYieldFcfa:
-      getEstimatedYieldCents(investments, timestamp, startMs) / 100,
+    estimatedYieldFcfa: (value * normalizationFactor) / 100,
   }));
 }
 
@@ -842,9 +874,10 @@ export function EarningsChart({
                 </ResponsiveContainer>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                La courbe repart de zéro au début de la période affichée. Sa
-                pente augmente avec le montant investi actif et le temps écoulé.
-                Cette estimation ne modifie ni votre solde ni vos retraits.
+                La courbe repart de zéro. Sa progression irrégulière illustre le
+                rendement estimé : la pente dépend des investissements actifs,
+                et son montant final correspond à l’estimation calculée. Elle
+                ne modifie ni votre solde ni vos retraits.
               </p>
             </div>
           )
