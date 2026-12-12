@@ -30,6 +30,9 @@ export const metadata: Metadata = {
   title: "FluxJour — Investissement Réseaux Sociaux en FCFA",
   description:
     "10 packs d'investissement fixes en FCFA de 3 000 à 2 000 000 FCFA (TikTok, Snapchat, WhatsApp, Facebook, Instagram, X, YouTube, Chrome, Google, Amazon) avec retrait quotidien.",
+  verification: {
+    google: "kSPAtr9zE3MYiqjz15YTw88IeZxYDoW8_bId-CHhi4w",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
