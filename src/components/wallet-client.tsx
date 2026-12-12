@@ -11,7 +11,6 @@ import {
   CreditCard,
   Loader2,
   ShieldCheck,
-  Smartphone,
   TrendingUp,
   Wallet,
 } from "lucide-react";
@@ -24,6 +23,7 @@ import {
 } from "@/lib/format";
 import { ClaimYieldModal, DepositModal } from "@/components/action-modals";
 import { useToast } from "@/components/toast-provider";
+import { PaymentMethodBrand } from "@/components/payment-method-brand";
 
 interface WalletClientProps {
   initialData: DashboardData;
@@ -35,11 +35,34 @@ export function WalletClient({ initialData }: WalletClientProps) {
   const [data, setData] = useState<DashboardData>(initialData);
   const [depositOpen, setDepositOpen] = useState(false);
   const [claimAllOpen, setClaimAllOpen] = useState(false);
+  const [showCardNumber, setShowCardNumber] = useState(false);
+
+  const cardSeed = `${data.user.id}-${data.user.email}`;
+  const hashCardSeed = (seed: string) =>
+    Array.from(seed).reduce(
+      (hash, character) =>
+        Math.imul(hash ^ character.charCodeAt(0), 2654435761) >>> 0,
+      2166136261
+    );
+  const cardNumberHash = hashCardSeed(cardSeed);
+  const cardDigits = Array.from({ length: 16 }, (_, index) => {
+    const digitHash = hashCardSeed(`${cardSeed}-${index}`);
+    return String(digitHash % 10);
+  });
+  cardDigits[0] = "4";
+  const cardNumber = cardDigits.join("").replace(/(\d{4})(?=\d)/g, "$1 ");
+  const maskedCardNumber = `••••  ••••  ••••  ${cardNumber.slice(-4)}`;
+  const cardCvv = String(
+    ((cardNumberHash % 700) + 100).toString()
+  ).padStart(3, "0");
 
   // External withdrawal form state
   const [wAmount, setWAmount] = useState("");
-  const [wMethod, setWMethod] = useState<"mobile_money" | "sepa" | "card">(
-    initialData.user.defaultPayoutType === "card" ||
+  const [wMethod, setWMethod] = useState<
+    "wave" | "mobile_money" | "sepa" | "card"
+  >(
+    initialData.user.defaultPayoutType === "wave" ||
+      initialData.user.defaultPayoutType === "card" ||
       initialData.user.defaultPayoutType === "sepa"
       ? initialData.user.defaultPayoutType
       : "mobile_money"
@@ -53,8 +76,11 @@ export function WalletClient({ initialData }: WalletClientProps) {
   const [wError, setWError] = useState<string | null>(null);
 
   // Default payout settings state
-  const [pType, setPType] = useState<"mobile_money" | "sepa" | "card">(
-    initialData.user.defaultPayoutType === "card" ||
+  const [pType, setPType] = useState<
+    "wave" | "mobile_money" | "sepa" | "card"
+  >(
+    initialData.user.defaultPayoutType === "wave" ||
+      initialData.user.defaultPayoutType === "card" ||
       initialData.user.defaultPayoutType === "sepa"
       ? initialData.user.defaultPayoutType
       : "mobile_money"
@@ -133,7 +159,11 @@ export function WalletClient({ initialData }: WalletClientProps) {
         return;
       }
       setWAmount("");
-      notify(payload.message, "success", "Retrait confirmé");
+      notify(
+        payload.message,
+        "success",
+        wMethod === "wave" ? "Simulation Wave Money" : "Retrait confirmé"
+      );
       await refreshData();
     } catch {
       setWError("Erreur réseau. Veuillez réessayer.");
@@ -192,6 +222,84 @@ export function WalletClient({ initialData }: WalletClientProps) {
           <span>Déposer</span>
         </button>
       </div>
+
+      {/* Virtual card */}
+      <section className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:items-stretch">
+        <div className="relative min-h-[220px] overflow-hidden rounded-[28px] bg-[#10263f] p-5 text-white shadow-[0_22px_55px_rgba(15,43,72,0.2)] sm:min-h-[250px] sm:p-7">
+          <div className="absolute -right-16 -top-24 h-64 w-64 rounded-full border border-white/10 bg-emerald-400/15 blur-[1px]" />
+          <div className="absolute -bottom-28 left-1/3 h-56 w-56 rounded-full border border-white/10 bg-cyan-300/10" />
+          <div className="relative flex h-full flex-col justify-between gap-8">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.18em] text-emerald-200">
+                  FLUXJOUR
+                </p>
+                <p className="mt-1 text-xs text-white/60">Carte virtuelle · Démo</p>
+              </div>
+              <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white/80">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                Active
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-5 h-8 w-11 rounded-md border border-amber-100/30 bg-gradient-to-br from-amber-100/90 via-amber-300/75 to-amber-100/70 shadow-inner shadow-white/30">
+                <div className="mt-3 h-px w-full bg-amber-900/20" />
+                <div className="ml-5 mt-[-4px] h-px w-5 bg-amber-900/20" />
+              </div>
+              <p className="font-num text-lg tracking-[0.18em] text-white sm:text-2xl">
+                {showCardNumber ? cardNumber : maskedCardNumber}
+              </p>
+              <div className="mt-5 flex items-end justify-between">
+                <div>
+                  <p className="text-[9px] uppercase tracking-[0.18em] text-white/45">Titulaire</p>
+                  <p className="mt-1 text-xs font-semibold tracking-wide text-white/90">{user.fullName}</p>
+                </div>
+                <div className="flex gap-5 text-right">
+                  <div>
+                    <p className="text-[9px] uppercase tracking-[0.18em] text-white/45">Expire</p>
+                    <p className="mt-1 font-num text-xs text-white/90">12/29</p>
+                  </div>
+                  <div>
+                    <p className="text-[9px] uppercase tracking-[0.18em] text-white/45">CVV</p>
+                    <p className="mt-1 font-num text-xs text-white/90">{showCardNumber ? cardCvv : "•••"}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-[28px] border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
+          <div>
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+                <CreditCard className="h-5 w-5" />
+              </div>
+              <ShieldCheck className="h-5 w-5 text-slate-300" />
+            </div>
+            <h2 className="mt-4 text-base font-bold text-slate-900">Votre carte bancaire virtuelle</h2>
+            <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500">
+              Carte personnelle liée à votre portefeuille FluxJour.
+            </p>
+            <div className="mt-5 rounded-2xl bg-slate-50 px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                Solde disponible
+              </p>
+              <p className="mt-1 font-num text-xl font-bold text-slate-900">
+                {formatCurrency(summary.availableBalanceCents)}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCardNumber((value) => !value)}
+            className="mt-6 inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+          >
+            {showCardNumber ? "Masquer les informations" : "Afficher les informations"}
+          </button>
+        </div>
+      </section>
 
       {/* Balance overview cards */}
       <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
@@ -336,31 +444,42 @@ export function WalletClient({ initialData }: WalletClientProps) {
               <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Mode de réception
               </span>
-              <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-4">
                 {[
-                  { id: "mobile_money" as const, label: "Mobile Money", icon: Smartphone },
-                  { id: "sepa" as const, label: "Virement bancaire", icon: Building2 },
-                  { id: "card" as const, label: "Carte bancaire", icon: CreditCard },
+                  { id: "wave" as const, label: "Wave Money (Démo)", brand: "wave" as const },
+                  { id: "mobile_money" as const, label: "Mobile Money", brand: "mobile_money" as const },
+                  { id: "sepa" as const, label: "Virement bancaire" },
+                  { id: "card" as const, label: "Carte bancaire", brand: "card" as const },
                 ].map((opt) => {
-                  const Icon = opt.icon;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => setWMethod(opt.id)}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-sm font-semibold transition-colors",
+                        "flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2.5 text-xs font-semibold text-center transition-colors",
                         wMethod === opt.id
                           ? "border-emerald-600 bg-emerald-50/70 text-emerald-800"
                           : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                       )}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{opt.label}</span>
+                      {"brand" in opt && opt.brand ? (
+                        <PaymentMethodBrand
+                          method={opt.brand}
+                          size="compact"
+                          className="shrink-0"
+                        />
+                      ) : (
+                        <Building2 className="h-4 w-4 shrink-0" />
+                      )}
+                      <span>{opt.label}</span>
                     </button>
                   );
                 })}
               </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Démo : aucun paiement ni transfert réel n&apos;est effectué.
+              </p>
             </div>
 
             <div>
@@ -372,9 +491,13 @@ export function WalletClient({ initialData }: WalletClientProps) {
               </label>
               <input
                 id="wallet-withdraw-dest"
-                type={wMethod === "mobile_money" ? "tel" : "text"}
+                type={
+                  wMethod === "wave" || wMethod === "mobile_money"
+                    ? "tel"
+                    : "text"
+                }
                 inputMode={
-                  wMethod === "mobile_money"
+                  wMethod === "wave" || wMethod === "mobile_money"
                     ? "tel"
                     : wMethod === "card"
                       ? "numeric"
@@ -383,7 +506,7 @@ export function WalletClient({ initialData }: WalletClientProps) {
                 value={wDestination}
                 onChange={(e) => setWDestination(e.target.value)}
                 placeholder={
-                  wMethod === "mobile_money"
+                  wMethod === "wave" || wMethod === "mobile_money"
                     ? "+225 07 08 09 10 48"
                     : wMethod === "card"
                       ? "4532 •••• •••• 8842"
@@ -433,7 +556,8 @@ export function WalletClient({ initialData }: WalletClientProps) {
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Utilisé automatiquement lors de vos retraits quotidiens directs en
-              1 clic depuis le tableau de bord.
+              1 clic depuis le tableau de bord. Mode Démo : aucun transfert réel
+              n&apos;est effectué.
             </p>
 
             <form onSubmit={handleSavePayoutMethod} className="mt-4 space-y-3.5">
@@ -444,16 +568,42 @@ export function WalletClient({ initialData }: WalletClientProps) {
                 <select
                   value={pType}
                   onChange={(e) =>
-                    setPType(e.target.value as "sepa" | "card" | "mobile_money")
+                    setPType(
+                      e.target.value as
+                        | "wave"
+                        | "sepa"
+                        | "card"
+                        | "mobile_money"
+                    )
                   }
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-900 outline-none focus:border-emerald-600 sm:py-2.5 sm:text-sm"
                 >
+                  <option value="wave">Wave Money (Démo)</option>
                   <option value="mobile_money">
-                    Mobile Money (Wave / Orange / MTN / Moov)
+                    Mobile Money (Orange / MTN / Moov)
                   </option>
                   <option value="sepa">Virement bancaire (RIB / IBAN)</option>
                   <option value="card">Carte bancaire</option>
                 </select>
+                <div className="mt-2 flex min-h-5 items-center gap-2 text-xs text-slate-500">
+                  {pType === "sepa" ? (
+                    <Building2 className="h-4 w-4 text-slate-400" />
+                  ) : (
+                    <PaymentMethodBrand
+                      method={pType}
+                      size="compact"
+                    />
+                  )}
+                  <span>
+                    {pType === "wave"
+                      ? "Wave Money"
+                      : pType === "mobile_money"
+                        ? "Orange Money · MTN MoMo · Moov Money"
+                        : pType === "card"
+                          ? "Visa · Mastercard"
+                          : "Compte bancaire"}
+                  </span>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600">
@@ -473,8 +623,14 @@ export function WalletClient({ initialData }: WalletClientProps) {
                   Numéro / RIB / IBAN
                 </label>
                 <input
-                  type={pType === "mobile_money" ? "tel" : "text"}
-                  inputMode={pType === "mobile_money" ? "tel" : "text"}
+                  type={
+                    pType === "wave" || pType === "mobile_money"
+                      ? "tel"
+                      : "text"
+                  }
+                  inputMode={
+                    pType === "wave" || pType === "mobile_money" ? "tel" : "text"
+                  }
                   value={pValue}
                   onChange={(e) => setPValue(e.target.value)}
                   placeholder="+225 07 08 09 10 48"
@@ -553,11 +709,13 @@ export function WalletClient({ initialData }: WalletClientProps) {
         totalAllCents={summary.claimableNowCents}
         totalAllCount={summary.claimableCount}
         defaultDestination={`${
-          user.defaultPayoutType === "mobile_money"
-            ? "Mobile Money"
-            : user.defaultPayoutType === "card"
-              ? "Carte"
-              : "Banque"
+          user.defaultPayoutType === "wave"
+            ? "Wave Money (Démo)"
+            : user.defaultPayoutType === "mobile_money"
+              ? "Mobile Money"
+              : user.defaultPayoutType === "card"
+                ? "Carte"
+                : "Banque"
         } • ${user.defaultPayoutValue}`}
         onSuccess={refreshData}
       />

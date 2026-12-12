@@ -1,5 +1,5 @@
 import { eq, count, notInArray, sql } from "drizzle-orm";
-import { db, dbReady } from "@/db";
+import { db } from "@/db";
 import {
   investmentPlans,
   investments,
@@ -8,6 +8,9 @@ import {
   type User,
 } from "@/db/schema";
 import { hashPassword } from "@/lib/auth";
+import {
+  createUserWithReferralCode,
+} from "@/lib/referrals";
 import { computeDailyPayoutCents, MS_PER_DAY } from "@/lib/yield";
 
 export const DEMO_EMAIL = "camille.laurent@fluxjour.fr";
@@ -182,7 +185,6 @@ export const DEFAULT_PLANS = [
 let plansSynced = false;
 
 export async function ensurePlansSeeded(force = false) {
-  await dbReady;
   if (plansSynced && !force) return;
 
   for (const plan of DEFAULT_PLANS) {
@@ -219,7 +221,6 @@ export async function ensurePlansSeeded(force = false) {
 }
 
 export async function ensureDemoUserSeeded(resetExisting = false): Promise<User> {
-  await dbReady;
   const existing = await db
     .select()
     .from(users)
@@ -248,22 +249,18 @@ export async function ensureDemoUserSeeded(resetExisting = false): Promise<User>
   const daysAgo = (d: number, extraHours = 0) =>
     new Date(now - d * MS_PER_DAY - extraHours * 3600 * 1000);
 
-  const [demoUser] = await db
-    .insert(users)
-    .values({
+  const demoUser = await createUserWithReferralCode({
       fullName: "Camille Laurent",
       email: DEMO_EMAIL,
       passwordHash: hashPassword(DEMO_PASSWORD),
       role: "demo",
       availableBalanceCents: fcfa(350_000), // 350 000 FCFA
       dailyWithdrawalLimitCents: fcfa(50_000_000), // 50 000 000 FCFA / jour
-      defaultPayoutType: "mobile_money",
+      defaultPayoutType: "wave",
       defaultPayoutLabel: "Wave • Compte Principal",
       defaultPayoutValue: "+225 07 08 09 10 48",
       createdAt: daysAgo(28),
-    })
-    .onConflictDoNothing({ target: users.email })
-    .returning();
+    });
 
   const user =
     demoUser ??

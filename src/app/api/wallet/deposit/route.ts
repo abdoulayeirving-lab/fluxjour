@@ -6,6 +6,7 @@ import { transactions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { generateTxReference } from "@/lib/yield";
 import { formatCurrency } from "@/lib/format";
+import { safeEvaluateBadges } from "@/lib/badges";
 
 const depositSchema = z.object({
   amountFcfa: z
@@ -13,11 +14,12 @@ const depositSchema = z.object({
     .finite()
     .min(1_000, "Le montant minimum de dépôt est de 1 000 FCFA.")
     .max(50_000_000, "Le montant maximum par dépôt est de 50 000 000 FCFA."),
-  method: z.enum(["mobile_money", "sepa", "card"]).default("mobile_money"),
+  method: z.enum(["wave", "mobile_money", "sepa", "card"]).default("mobile_money"),
   note: z.string().trim().max(80).optional(),
 });
 
-const METHOD_LABELS: Record<"mobile_money" | "sepa" | "card", string> = {
+const METHOD_LABELS: Record<"wave" | "mobile_money" | "sepa" | "card", string> = {
+  wave: "Wave Money (Démo)",
   mobile_money: "Mobile Money instantané (Démo)",
   sepa: "Virement bancaire instantané (Démo)",
   card: "Carte bancaire Visa / Mastercard (Démo)",
@@ -92,10 +94,15 @@ export async function POST(request: Request) {
       };
     });
 
+    await safeEvaluateBadges(user.id);
+
     return NextResponse.json(
       {
         ...result,
-        message: `${formatCurrency(amountCents)} crédités sur votre portefeuille disponible.`,
+        message:
+          parsed.data.method === "wave"
+            ? `Simulation Wave Money : ${formatCurrency(amountCents)} crédités sur votre portefeuille. Aucun paiement réel n'a été effectué.`
+            : `${formatCurrency(amountCents)} crédités sur votre portefeuille disponible.`,
       },
       { status: 201 }
     );

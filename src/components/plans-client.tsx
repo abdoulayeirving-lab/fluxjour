@@ -91,7 +91,7 @@ export function PlansClient({
       {/* 7 Fixed-Price Pack Cards (compact 2-col on mobile, 4-col on xl) */}
       <div
         className={cn(
-          "grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4",
+          "grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-4",
           plans.length === 1
             ? "lg:grid-cols-1 max-w-2xl"
             : plans.length === 2

@@ -7,35 +7,54 @@ import {
   boolean,
   timestamp,
   index,
+  unique,
+  jsonb,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
-export const users = pgTable("users", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  fullName: text("full_name").notNull(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  role: text("role").notNull().default("user"), // 'user' | 'demo'
-  availableBalanceCents: bigint("available_balance_cents", { mode: "number" })
-    .notNull()
-    .default(0),
-  dailyWithdrawalLimitCents: bigint("daily_withdrawal_limit_cents", {
-    mode: "number",
-  })
-    .notNull()
-    .default(5_000_000_000), // 50 000 000 FCFA par jour
-  defaultPayoutType: text("default_payout_type")
-    .notNull()
-    .default("mobile_money"), // 'mobile_money' | 'sepa' | 'card'
-  defaultPayoutLabel: text("default_payout_label")
-    .notNull()
-    .default("Mobile Money principal"),
-  defaultPayoutValue: text("default_payout_value")
-    .notNull()
-    .default("+225 07 •• •• •• 48"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    fullName: text("full_name").notNull(),
+    email: text("email").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    role: text("role").notNull().default("user"), // 'user' | 'demo'
+    status: text("status").notNull().default("active"),
+    availableBalanceCents: bigint("available_balance_cents", { mode: "number" })
+      .notNull()
+      .default(0),
+    dailyWithdrawalLimitCents: bigint("daily_withdrawal_limit_cents", {
+      mode: "number",
+    })
+      .notNull()
+      .default(5_000_000_000), // 50 000 000 FCFA par jour
+    defaultPayoutType: text("default_payout_type")
+      .notNull()
+      .default("mobile_money"), // 'wave' | 'mobile_money' | 'sepa' | 'card'
+    defaultPayoutLabel: text("default_payout_label")
+      .notNull()
+      .default("Mobile Money principal"),
+    defaultPayoutValue: text("default_payout_value")
+      .notNull()
+      .default("+225 07 •• •• •• 48"),
+    referralCode: text("referral_code").notNull(),
+    referredByUserId: uuid("referred_by_user_id").references(
+      (): AnyPgColumn => users.id,
+      { onDelete: "set null" }
+    ),
+    referralRewardedAt: timestamp("referral_rewarded_at", {
+      withTimezone: true,
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("users_referral_code_unique").on(table.referralCode),
+    index("users_referred_by_user_id_idx").on(table.referredByUserId),
+  ]
+);
 
 export const sessions = pgTable(
   "sessions",
@@ -121,6 +140,7 @@ export const transactions = pgTable(
     status: text("status").notNull().default("completed"), // 'completed' | 'pending' | 'failed'
     methodLabel: text("method_label").notNull(),
     description: text("description").notNull(),
+    metadata: jsonb("metadata").notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -132,8 +152,110 @@ export const transactions = pgTable(
   ]
 );
 
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull().default("renewal"), // 'renewal' | 'renewal_soon' | 'badge' | 'withdrawal' | 'system'
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    link: text("link"),
+    investmentId: uuid("investment_id").references(() => investments.id, {
+      onDelete: "set null",
+    }),
+    dedupeKey: text("dedupe_key").unique(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("notifications_user_id_idx").on(table.userId),
+    index("notifications_created_at_idx").on(table.createdAt),
+    index("notifications_read_at_idx").on(table.readAt),
+  ]
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("push_subscriptions_user_id_idx").on(table.userId)]
+);
+
+export const userBadges = pgTable(
+  "user_badges",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    badgeId: text("badge_id").notNull(),
+    earnedAt: timestamp("earned_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    metadata: jsonb("metadata").notNull().default({}),
+  },
+  (table) => [
+    index("user_badges_user_id_idx").on(table.userId),
+    unique("user_badges_user_badge_unique").on(table.userId, table.badgeId),
+  ]
+);
+
+export const learningProgress = pgTable(
+  "learning_progress",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    articleId: text("article_id").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    quizScore: integer("quiz_score").notNull().default(0),
+    quizTotal: integer("quiz_total").notNull().default(0),
+    quizPassed: boolean("quiz_passed").notNull().default(false),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("learning_progress_user_id_idx").on(table.userId),
+    unique("learning_progress_user_article_unique").on(
+      table.userId,
+      table.articleId
+    ),
+  ]
+);
+
 export type User = typeof users.$inferSelect;
-export type SafeUser = Omit<User, "passwordHash">;
+export type SafeUser = Omit<
+  User,
+  "passwordHash" | "referralCode" | "referredByUserId" | "referralRewardedAt"
+>;
 export type InvestmentPlan = typeof investmentPlans.$inferSelect;
 export type Investment = typeof investments.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type PushSubscription = typeof pushSubscriptions.$inferSelect;
+export type UserBadge = typeof userBadges.$inferSelect;
+export type LearningProgress = typeof learningProgress.$inferSelect;

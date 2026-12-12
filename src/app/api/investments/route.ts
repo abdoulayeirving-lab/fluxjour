@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { investmentPlans, investments, transactions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -10,6 +10,8 @@ import {
   generateTxReference,
 } from "@/lib/yield";
 import { formatCurrency } from "@/lib/format";
+import { safeEvaluateBadges } from "@/lib/badges";
+import { REFERRAL_REWARD_CENTS } from "@/lib/referrals";
 
 export const dynamic = "force-dynamic";
 
@@ -229,8 +231,88 @@ export async function POST(request: Request) {
         createdAt: now,
       });
 
+      const [investor] = await tx
+        .select({
+          referredByUserId: users.referredByUserId,
+          referralRewardedAt: users.referralRewardedAt,
+        })
+        .from(users)
+        .where(eq(users.id, user.id))
+        .for("update");
+
+      let availableBalanceCents = Number(debitedUser.availableBalanceCents);
+      let referralRewardCents = 0;
+
+      if (investor?.referredByUserId && !investor.referralRewardedAt) {
+        const [referrer] = await tx
+          .update(users)
+          .set({
+            availableBalanceCents: sql`${users.availableBalanceCents} + ${REFERRAL_REWARD_CENTS}`,
+          })
+          .where(
+            and(
+              eq(users.id, investor.referredByUserId),
+              inArray(users.role, ["user", "admin"]),
+              eq(users.status, "active")
+            )
+          )
+          .returning({ id: users.id });
+
+        if (referrer) {
+          const [rewardedInvestor] = await tx
+            .update(users)
+            .set({
+              availableBalanceCents: sql`${users.availableBalanceCents} + ${REFERRAL_REWARD_CENTS}`,
+              referralRewardedAt: now,
+            })
+            .where(
+              and(eq(users.id, user.id), isNull(users.referralRewardedAt))
+            )
+            .returning({
+              availableBalanceCents: users.availableBalanceCents,
+            });
+
+          if (!rewardedInvestor) {
+            throw new Error("Referral reward was already processed.");
+          }
+
+          await tx.insert(transactions).values([
+            {
+              userId: user.id,
+              reference: generateTxReference("REF"),
+              type: "referral_bonus",
+              direction: "credit",
+              amountCents: REFERRAL_REWARD_CENTS,
+              status: "completed",
+              methodLabel: "Parrainage FluxJour",
+              description: "Prime reçue après votre premier investissement",
+              metadata: { referrerUserId: referrer.id },
+              createdAt: now,
+            },
+            {
+              userId: referrer.id,
+              reference: generateTxReference("REF"),
+              type: "referral_bonus",
+              direction: "credit",
+              amountCents: REFERRAL_REWARD_CENTS,
+              status: "completed",
+              methodLabel: "Parrainage FluxJour",
+              description: "Prime de parrainage après le premier investissement du filleul",
+              metadata: { referredUserId: user.id },
+              createdAt: now,
+            },
+          ]);
+
+          availableBalanceCents = Number(
+            rewardedInvestor.availableBalanceCents
+          );
+          referralRewardCents = REFERRAL_REWARD_CENTS;
+        }
+      }
+
       return {
-        availableBalanceCents: Number(debitedUser.availableBalanceCents),
+        availableBalanceCents,
+        referralRewardCents,
         investment: enrichInvestment(
           createdInv,
           { name: plan.name, slug: plan.slug, riskLevel: plan.riskLevel },
@@ -249,10 +331,12 @@ export async function POST(request: Request) {
       );
     }
 
+    await safeEvaluateBadges(user.id);
+
     return NextResponse.json(
       {
         ...outcome,
-        message: `Investissement de ${formatCurrency(amountCents)} activé sur ${plan.name}. Premier retrait quotidien de ${formatCurrency(dailyPayoutCents)} disponible dans 24h.`,
+        message: `Investissement de ${formatCurrency(amountCents)} activé sur ${plan.name}. Premier retrait quotidien de ${formatCurrency(dailyPayoutCents)} disponible dans 24h.${outcome.referralRewardCents ? ` Prime de parrainage de ${formatCurrency(outcome.referralRewardCents)} créditée à vous et à votre parrain.` : ""}`,
       },
       { status: 201 }
     );

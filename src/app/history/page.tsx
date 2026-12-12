@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { transactions } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { isAdminUser } from "@/lib/admin";
 import type { SerializedTransaction } from "@/lib/portfolio";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -50,8 +51,8 @@ export default async function HistoryPage() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
-      <SiteHeader user={user} />
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] pb-20 md:pb-0">
+      <SiteHeader user={user} isAdmin={isAdminUser(user)} />
       <main className="flex-1">
         <Suspense
           fallback={

@@ -32,6 +32,7 @@ export function toSafeUser(user: User): SafeUser {
     fullName: user.fullName,
     email: user.email,
     role: user.role,
+    status: user.status,
     availableBalanceCents: Number(user.availableBalanceCents),
     dailyWithdrawalLimitCents: Number(user.dailyWithdrawalLimitCents),
     defaultPayoutType: user.defaultPayoutType,
@@ -108,7 +109,13 @@ export async function getCurrentUser(): Promise<SafeUser | null> {
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
+    .where(
+      and(
+        eq(sessions.tokenHash, tokenHash),
+        gt(sessions.expiresAt, now),
+        eq(users.status, "active")
+      )
+    )
     .limit(1);
 
   if (!rows[0]) return null;

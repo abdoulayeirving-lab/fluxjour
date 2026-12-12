@@ -82,6 +82,23 @@ export function formatShortDayFR(input: string | Date): string {
   }).format(date);
 }
 
+export function formatRelativeFR(input: string | Date, nowMs = Date.now()): string {
+  const date = typeof input === "string" ? new Date(input) : input;
+  const diffMs = nowMs - date.getTime();
+  const diffSec = Math.round(diffMs / 1000);
+
+  if (diffSec < 45) return "à l'instant";
+  if (diffSec < 90) return "il y a 1 min";
+  const diffMin = Math.round(diffSec / 60);
+  if (diffMin < 60) return `il y a ${diffMin} min`;
+  const diffHours = Math.round(diffMin / 60);
+  if (diffHours < 24) return `il y a ${diffHours} h`;
+  const diffDays = Math.round(diffHours / 24);
+  if (diffDays === 1) return "hier";
+  if (diffDays < 7) return `il y a ${diffDays} j`;
+  return formatDateTimeFR(date);
+}
+
 export function formatCountdown(targetIso: string | Date, nowMs: number): string {
   const targetMs =
     typeof targetIso === "string"
@@ -126,10 +143,16 @@ export const TRANSACTION_TYPE_META: Record<
     shortLabel: "Capital",
     badgeClass: "bg-teal-50 text-teal-700 border-teal-200",
   },
+  referral_bonus: {
+    label: "Prime de parrainage",
+    shortLabel: "Parrainage",
+    badgeClass: "bg-violet-50 text-violet-700 border-violet-200",
+  },
 };
 
 export const PAYOUT_METHOD_LABELS: Record<string, string> = {
-  mobile_money: "Mobile Money (Wave / Orange / MTN / Moov)",
+  wave: "Wave Money",
+  mobile_money: "Mobile Money (Orange / MTN / Moov)",
   sepa: "Virement bancaire (RIB / IBAN)",
   card: "Carte bancaire Visa / Mastercard",
 };

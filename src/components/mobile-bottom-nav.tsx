@@ -2,37 +2,78 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clock, Home, Layers, LayoutDashboard, Wallet } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  Home,
+  LayoutDashboard,
+  TrendingUp,
+  Users,
+  UserRound,
+} from "lucide-react";
 import { cn } from "@/lib/format";
 
 const TABS = [
-  { href: "/", label: "Accueil", icon: Home },
-  { href: "/dashboard", label: "Bord", icon: LayoutDashboard },
-  { href: "/plans", label: "Packs", icon: Layers, highlight: true },
-  { href: "/wallet", label: "Retrait", icon: Wallet },
-  { href: "/history", label: "Suivi", icon: Clock },
+  { href: "/", label: "Accueil", icon: Home, highlight: false },
+  { href: "/dashboard", label: "Bord", icon: LayoutDashboard, highlight: false },
+  { href: "/plans", label: "Investir", icon: TrendingUp, highlight: true },
+  { href: "/account", label: "Mon compte", icon: UserRound, highlight: false },
 ];
 
-export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean }) {
+const AUTHENTICATED_TABS = [
+  { href: "/dashboard", label: "Accueil", icon: Home, highlight: false },
+  { href: "/plans", label: "Investir", icon: TrendingUp, highlight: true },
+  {
+    href: "/investments",
+    label: "Investissement",
+    icon: BriefcaseBusiness,
+    highlight: false,
+  },
+  { href: "/referrals", label: "Parrainage", icon: Users, highlight: false },
+  { href: "/account", label: "Mon compte", icon: UserRound, highlight: false },
+];
+
+export function MobileBottomNav({
+  isAuthenticated,
+  onOpenAccount,
+}: {
+  isAuthenticated: boolean;
+  onOpenAccount: () => void;
+}) {
   const pathname = usePathname();
+  const tabs = isAuthenticated ? AUTHENTICATED_TABS : TABS;
 
   return (
     <nav
       aria-label="Navigation mobile"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur-lg md:hidden pb-safe"
     >
-      <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-1">
-        {TABS.map((tab) => {
+      <div
+        className={cn(
+          "mx-auto grid h-16 max-w-md items-center px-1",
+          isAuthenticated ? "grid-cols-5" : "grid-cols-4"
+        )}
+      >
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive =
-            tab.href === "/"
-              ? pathname === "/"
-              : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            tab.href === "/account"
+              ? pathname === "/history" ||
+                  pathname.startsWith("/history/") ||
+                  pathname === "/weekly-report" ||
+                  pathname.startsWith("/weekly-report/") ||
+                  pathname === "/badges" ||
+                  pathname.startsWith("/badges/") ||
+                  pathname === "/apprentissage" ||
+                  pathname.startsWith("/apprentissage/")
+              : tab.href === "/"
+                ? pathname === "/"
+                : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
           const targetHref =
             !isAuthenticated &&
             (tab.href === "/dashboard" ||
               tab.href === "/wallet" ||
-              tab.href === "/history")
+              tab.href === "/history" ||
+              tab.href === "/account")
               ? "/login"
               : tab.href;
 
@@ -62,6 +103,34 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
                   {tab.label}
                 </span>
               </Link>
+            );
+          }
+
+          if (tab.href === "/account" && isAuthenticated) {
+            return (
+              <button
+                key={tab.href}
+                type="button"
+                onClick={onOpenAccount}
+                aria-label="Ouvrir Mon compte"
+                className={cn(
+                  "relative flex h-full flex-col items-center justify-center gap-1 transition-colors active:scale-95",
+                  isActive ? "text-emerald-700" : "text-slate-500"
+                )}
+              >
+                {isActive && (
+                  <span className="absolute top-0 h-0.5 w-7 rounded-full bg-emerald-600" />
+                )}
+                <Icon className={cn("h-5 w-5", isActive && "stroke-[2.3]")} />
+                <span
+                  className={cn(
+                    "text-[10px] leading-none",
+                    isActive ? "font-bold" : "font-medium"
+                  )}
+                >
+                  {tab.label}
+                </span>
+              </button>
             );
           }
 

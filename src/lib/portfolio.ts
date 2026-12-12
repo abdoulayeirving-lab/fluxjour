@@ -3,13 +3,16 @@ import { db } from "@/db";
 import {
   investmentPlans,
   investments,
+  learningProgress,
   transactions,
   type InvestmentPlan,
   type SafeUser,
 } from "@/db/schema";
-import { ensurePlansSeeded } from "@/db/seed-data";
+import { DEFAULT_PLANS, ensurePlansSeeded } from "@/db/seed-data";
+import { LEARNING_ARTICLES } from "@/lib/learning";
 import { enrichInvestment, MS_PER_DAY, type EnrichedInvestment } from "@/lib/yield";
 import { formatShortDayFR } from "@/lib/format";
+import { syncRenewalNotifications } from "@/lib/notifications";
 
 export interface ChartPoint {
   dateKey: string;
@@ -30,6 +33,27 @@ export interface SerializedTransaction {
   methodLabel: string;
   description: string;
   createdAt: string;
+}
+
+export interface DailyActivity {
+  dateKey: string;
+  claimedCents: number;
+  claimedCount: number;
+  claimedInvestmentCount: number;
+  withdrawalCents: number;
+  withdrawalCount: number;
+  investedCents: number;
+  investmentCount: number;
+  depositCents: number;
+  depositCount: number;
+  capitalReturnCents: number;
+  capitalReturnCount: number;
+  totalOperations: number;
+  activeInvestmentsCount: number;
+  claimableCount: number;
+  claimableCents: number;
+  renewalTargetCount: number;
+  progressPercent: number;
 }
 
 export interface SerializedPlan {
@@ -58,12 +82,30 @@ export function serializePlan(plan: InvestmentPlan): SerializedPlan {
 }
 
 export async function getPlans(): Promise<SerializedPlan[]> {
-  await ensurePlansSeeded();
-  const rows = await db
-    .select()
-    .from(investmentPlans)
-    .orderBy(asc(investmentPlans.sortOrder));
-  return rows.map(serializePlan);
+  const fallbackPlans = DEFAULT_PLANS.map((plan) => ({
+    ...plan,
+    id: `fallback-${plan.slug}`,
+  }));
+
+  try {
+    const databasePlans = (async () => {
+      await ensurePlansSeeded();
+      const rows = await db
+        .select()
+        .from(investmentPlans)
+        .orderBy(asc(investmentPlans.sortOrder));
+      return rows.map(serializePlan);
+    })();
+
+    return await Promise.race([
+      databasePlans,
+      new Promise<SerializedPlan[]>((resolve) =>
+        setTimeout(() => resolve(fallbackPlans), 1500)
+      ),
+    ]);
+  } catch {
+    return fallbackPlans;
+  }
 }
 
 export interface DashboardData {
@@ -88,6 +130,9 @@ export interface DashboardData {
   chartSeries14d: ChartPoint[];
   chartSeries30d: ChartPoint[];
   plans: SerializedPlan[];
+  dailyActivity: DailyActivity;
+  hasPendingTransactions: boolean;
+  nextLesson: { slug: string; title: string; readingMinutes: number } | null;
   serverNow: string;
 }
 
@@ -151,7 +196,14 @@ export async function getUserDashboardData(user: SafeUser): Promise<DashboardDat
   const startOfDay = new Date(now);
   startOfDay.setUTCHours(0, 0, 0, 0);
 
-  const [plans, invRows, txRows] = await Promise.all([
+  // Notifications de renouvellement (non bloquant)
+  try {
+    await syncRenewalNotifications(user.id);
+  } catch (error) {
+    console.error("syncRenewalNotifications error:", error);
+  }
+
+  const [plans, invRows, txRows, learningRows] = await Promise.all([
     getPlans(),
     db
       .select({
@@ -170,6 +222,14 @@ export async function getUserDashboardData(user: SafeUser): Promise<DashboardDat
       .where(eq(transactions.userId, user.id))
       .orderBy(desc(transactions.createdAt))
       .limit(200),
+    db
+      .select({
+        articleId: learningProgress.articleId,
+        readAt: learningProgress.readAt,
+        quizPassed: learningProgress.quizPassed,
+      })
+      .from(learningProgress)
+      .where(eq(learningProgress.userId, user.id)),
   ]);
 
   const enrichedInvestments = invRows.map((row) =>
@@ -196,15 +256,82 @@ export async function getUserDashboardData(user: SafeUser): Promise<DashboardDat
     return new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime();
   });
 
+  // Activité du jour : toutes les transactions du jour calendaire (UTC)
+  const todayTxRows = await db
+    .select()
+    .from(transactions)
+    .where(
+      and(eq(transactions.userId, user.id), gte(transactions.createdAt, startOfDay))
+    );
+
   const activeInvestments = enrichedInvestments.filter((i) => i.status === "active");
   const activeInvestedCents = activeInvestments.reduce((sum, i) => sum + i.amountCents, 0);
   const dailyRunRateCents = activeInvestments.reduce((sum, i) => sum + i.dailyPayoutCents, 0);
   const claimableNowCents = activeInvestments.reduce((sum, i) => sum + i.claimableAmountCents, 0);
   const claimableCount = activeInvestments.filter((i) => i.canClaim).length;
+
+  const completedToday = (type: string) =>
+    todayTxRows.filter((t) => t.type === type && t.status === "completed");
+  const sumAmount = (rows: Array<{ amountCents: number }>) =>
+    rows.reduce((sum, t) => sum + Number(t.amountCents), 0);
+
+  const claimedToday = completedToday("daily_yield");
+  const withdrawnTodayTxs = completedToday("withdrawal");
+  const investedToday = completedToday("investment");
+  const depositsToday = completedToday("deposit");
+  const capitalReturnedToday = completedToday("capital_return");
+
+  const claimedInvestmentCount = new Set(
+    claimedToday
+      .map((t) => t.investmentId)
+      .filter((id): id is string => Boolean(id))
+  ).size;
+
+  const renewalTargetCount = claimedInvestmentCount + claimableCount;
+  const progressPercent =
+    renewalTargetCount > 0
+      ? Math.round((claimedInvestmentCount / renewalTargetCount) * 100)
+      : 0;
+
+  const todayKey = `${startOfDay.getUTCFullYear()}-${String(
+    startOfDay.getUTCMonth() + 1
+  ).padStart(2, "0")}-${String(startOfDay.getUTCDate()).padStart(2, "0")}`;
+
+  const dailyActivity: DailyActivity = {
+    dateKey: todayKey,
+    claimedCents: sumAmount(claimedToday),
+    claimedCount: claimedToday.length,
+    claimedInvestmentCount,
+    withdrawalCents: sumAmount(withdrawnTodayTxs),
+    withdrawalCount: withdrawnTodayTxs.length,
+    investedCents: sumAmount(investedToday),
+    investmentCount: investedToday.length,
+    depositCents: sumAmount(depositsToday),
+    depositCount: depositsToday.length,
+    capitalReturnCents: sumAmount(capitalReturnedToday),
+    capitalReturnCount: capitalReturnedToday.length,
+    totalOperations: todayTxRows.filter((t) => t.status === "completed").length,
+    activeInvestmentsCount: activeInvestments.length,
+    claimableCount,
+    claimableCents: claimableNowCents,
+    renewalTargetCount,
+    progressPercent,
+  };
   const totalYieldEarnedCents = enrichedInvestments.reduce(
     (sum, i) => sum + i.totalWithdrawnCents,
     0
   );
+  const learningState = new Map(
+    learningRows.map((row) => [row.articleId, row])
+  );
+  const nextLesson =
+    LEARNING_ARTICLES.find((article) => {
+      const progress = learningState.get(article.slug);
+      return (
+        !progress?.readAt ||
+        (article.quiz.length > 0 && !progress.quizPassed)
+      );
+    }) ?? null;
 
   const totalWithdrawnExternalCents = txRows
     .filter((t) => t.type === "withdrawal" && t.status === "completed")
@@ -277,6 +404,15 @@ export async function getUserDashboardData(user: SafeUser): Promise<DashboardDat
     chartSeries14d: buildChartSeries(txRows, 14, now),
     chartSeries30d: buildChartSeries(txRows, 30, now),
     plans,
+    dailyActivity,
+    hasPendingTransactions: txRows.some((transaction) => transaction.status === "pending"),
+    nextLesson: nextLesson
+      ? {
+          slug: nextLesson.slug,
+          title: nextLesson.title,
+          readingMinutes: nextLesson.readingMinutes,
+        }
+      : null,
     serverNow: now.toISOString(),
   };
 }

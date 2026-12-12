@@ -11,7 +11,6 @@ import {
   Loader2,
   Minus,
   Plus,
-  Smartphone,
   Wallet,
   X,
 } from "lucide-react";
@@ -25,6 +24,7 @@ import { computePlanProjection, type EnrichedInvestment } from "@/lib/yield";
 import type { SerializedPlan } from "@/lib/portfolio";
 import { useToast } from "@/components/toast-provider";
 import { getPlatformMeta, PlatformBadge } from "@/components/platform-badge";
+import { PaymentMethodBrand } from "@/components/payment-method-brand";
 
 function ModalShell({
   open,
@@ -129,9 +129,9 @@ function DepositModalContent({
 }) {
   const { notify } = useToast();
   const [amount, setAmount] = useState("50000");
-  const [method, setMethod] = useState<"mobile_money" | "sepa" | "card">(
-    "mobile_money"
-  );
+  const [method, setMethod] = useState<
+    "wave" | "mobile_money" | "sepa" | "card"
+  >("mobile_money");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -156,7 +156,11 @@ function DepositModalContent({
         setError(data.error ?? "Impossible de créditer votre compte.");
         return;
       }
-      notify(data.message, "success", "Dépôt confirmé");
+      notify(
+        data.message,
+        "success",
+        method === "wave" ? "Simulation Wave Money" : "Dépôt confirmé"
+      );
       await onSuccess();
       onClose();
     } catch {
@@ -220,13 +224,13 @@ function DepositModalContent({
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
             Méthode de paiement
           </label>
-          <div className="mt-2 grid grid-cols-3 gap-2">
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              { id: "mobile_money" as const, label: "Mobile Money", icon: Smartphone },
-              { id: "sepa" as const, label: "Virement", icon: Building2 },
-              { id: "card" as const, label: "Carte", icon: CreditCard },
+              { id: "wave" as const, label: "Wave Money (Démo)", brand: "wave" as const },
+              { id: "mobile_money" as const, label: "Mobile Money", brand: "mobile_money" as const },
+              { id: "sepa" as const, label: "Virement" },
+              { id: "card" as const, label: "Carte bancaire", brand: "card" as const },
             ].map((item) => {
-              const Icon = item.icon;
               return (
                 <button
                   key={item.id}
@@ -239,7 +243,11 @@ function DepositModalContent({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  {"brand" in item && item.brand ? (
+                    <PaymentMethodBrand method={item.brand} size="compact" />
+                  ) : (
+                    <Building2 className="h-4 w-4" />
+                  )}
                   <span>{item.label}</span>
                 </button>
               );
@@ -610,8 +618,12 @@ function WithdrawModalContent({
       ? String(Math.floor(Math.min(maxWithdrawableCents, 5_000_000) / 100))
       : ""
   );
-  const [methodType, setMethodType] = useState<"mobile_money" | "sepa" | "card">(
-    defaultPayoutType === "card" || defaultPayoutType === "sepa"
+  const [methodType, setMethodType] = useState<
+    "wave" | "mobile_money" | "sepa" | "card"
+  >(
+    defaultPayoutType === "wave" ||
+      defaultPayoutType === "card" ||
+      defaultPayoutType === "sepa"
       ? defaultPayoutType
       : "mobile_money"
   );
@@ -657,7 +669,11 @@ function WithdrawModalContent({
         setError(data.error ?? "Impossible de traiter le retrait.");
         return;
       }
-      notify(data.message, "success", "Retrait effectué");
+      notify(
+        data.message,
+        "success",
+        methodType === "wave" ? "Simulation Wave Money" : "Retrait effectué"
+      );
       await onSuccess();
       onClose();
     } catch {
@@ -734,13 +750,13 @@ function WithdrawModalContent({
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
             Canal de retrait
           </label>
-          <div className="mt-1.5 grid grid-cols-3 gap-2">
+          <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              { id: "mobile_money" as const, label: "Mobile Money", icon: Smartphone },
-              { id: "sepa" as const, label: "Virement", icon: Building2 },
-              { id: "card" as const, label: "Carte", icon: CreditCard },
+              { id: "wave" as const, label: "Wave Money (Démo)", brand: "wave" as const },
+              { id: "mobile_money" as const, label: "Mobile Money", brand: "mobile_money" as const },
+              { id: "sepa" as const, label: "Virement" },
+              { id: "card" as const, label: "Carte bancaire", brand: "card" as const },
             ].map((item) => {
-              const Icon = item.icon;
               return (
                 <button
                   key={item.id}
@@ -753,26 +769,39 @@ function WithdrawModalContent({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  {"brand" in item && item.brand ? (
+                    <PaymentMethodBrand method={item.brand} size="compact" />
+                  ) : (
+                    <Building2 className="h-4 w-4" />
+                  )}
                   <span>{item.label}</span>
                 </button>
               );
             })}
           </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Démo : aucun paiement ni transfert réel n&apos;est effectué.
+          </p>
         </div>
 
         <div>
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-            {methodType === "mobile_money"
-              ? "Numéro Mobile Money (Wave / Orange / MTN / Moov)"
-              : methodType === "card"
-                ? "Carte de destination"
-                : "RIB / IBAN bancaire de destination"}
+            {methodType === "wave"
+              ? "Numéro Wave Money"
+              : methodType === "mobile_money"
+                ? "Numéro Mobile Money (Orange / MTN / Moov)"
+                : methodType === "card"
+                  ? "Carte de destination"
+                  : "RIB / IBAN bancaire de destination"}
           </label>
           <input
-            type={methodType === "mobile_money" ? "tel" : "text"}
+            type={
+              methodType === "wave" || methodType === "mobile_money"
+                ? "tel"
+                : "text"
+            }
             inputMode={
-              methodType === "mobile_money"
+              methodType === "wave" || methodType === "mobile_money"
                 ? "tel"
                 : methodType === "card"
                   ? "numeric"
@@ -781,7 +810,7 @@ function WithdrawModalContent({
             value={destination}
             onChange={(e) => setDestination(e.target.value)}
             placeholder={
-              methodType === "mobile_money"
+              methodType === "wave" || methodType === "mobile_money"
                 ? "+225 07 08 09 10 48"
                 : methodType === "card"
                   ? "4532 •••• •••• 8842"
@@ -873,7 +902,14 @@ export function ClaimYieldModal({
         setError(data.error ?? "Impossible de réclamer le gain quotidien.");
         return;
       }
-      notify(data.message, "success", "Gain quotidien versé");
+      notify(
+        data.message,
+        "success",
+        mode === "direct_withdraw" &&
+          defaultDestination.startsWith("Wave Money (Démo)")
+          ? "Simulation Wave Money"
+          : "Gain quotidien versé"
+      );
       await onSuccess();
       onClose();
     } catch {

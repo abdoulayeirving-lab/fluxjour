@@ -10,6 +10,7 @@ import {
   MS_PER_DAY,
 } from "@/lib/yield";
 import { formatCurrency, formatRateBps } from "@/lib/format";
+import { safeEvaluateBadges } from "@/lib/badges";
 
 const idSchema = z.string().uuid();
 
@@ -125,6 +126,11 @@ export async function POST(
         status: "completed",
         methodLabel: "Portefeuille FluxJour",
         description: `Retrait du capital — ${row.planName}${feeText}`,
+        metadata: {
+          feeCents,
+          feeRateBps: feeCents > 0 ? inv.earlyExitFeeBps : 0,
+          source: "capital_withdrawal",
+        },
         createdAt: new Date(now.getTime() + 50),
       });
 
@@ -149,6 +155,8 @@ export async function POST(
         { status: result.error === "NOT_FOUND" ? 404 : 400 }
       );
     }
+
+    await safeEvaluateBadges(user.id);
 
     const yieldMsg =
       result.pendingYieldCents > 0

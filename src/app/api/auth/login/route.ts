@@ -51,6 +51,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (user.status === "suspended") {
+      return NextResponse.json(
+        { error: "Ce compte FluxJour est suspendu. Contactez l’assistance." },
+        { status: 403 }
+      );
+    }
+
     const { rawToken, expiresAt } = await createSession(user.id);
     await setSessionCookie(rawToken, expiresAt, request);
 

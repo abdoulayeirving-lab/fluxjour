@@ -11,6 +11,8 @@ import {
 } from "@/lib/yield";
 import { formatCurrency } from "@/lib/format";
 import { getUserWithdrawnTodayCents } from "@/lib/portfolio";
+import { markInvestmentRenewalNotificationsRead } from "@/lib/notifications";
+import { safeEvaluateBadges } from "@/lib/badges";
 
 const idSchema = z.string().uuid();
 const bodySchema = z
@@ -52,11 +54,13 @@ export async function POST(
     const parsedBody = bodySchema.safeParse(rawBody);
     const mode = parsedBody.success && parsedBody.data ? parsedBody.data.mode : "balance";
     const payoutPrefix =
-      user.defaultPayoutType === "mobile_money"
-        ? "Mobile Money"
-        : user.defaultPayoutType === "card"
-          ? "Carte"
-          : "Banque";
+      user.defaultPayoutType === "wave"
+        ? "Wave Money (Démo)"
+        : user.defaultPayoutType === "mobile_money"
+          ? "Mobile Money"
+          : user.defaultPayoutType === "card"
+            ? "Carte"
+            : "Banque";
     const destination =
       parsedBody.success && parsedBody.data?.destination
         ? parsedBody.data.destination
@@ -179,7 +183,20 @@ export async function POST(
           amountCents: payoutCents,
           status: "completed",
           methodLabel: destination,
-          description: `Retrait quotidien direct (${dayLabel} — ${row.planName})`,
+          description:
+            user.defaultPayoutType === "wave"
+              ? `Retrait Wave Money simulé (${dayLabel} — ${row.planName}) ; aucun transfert réel n'a été effectué.`
+              : `Retrait quotidien direct (${dayLabel} — ${row.planName})`,
+          metadata: {
+            channel: user.defaultPayoutType,
+            source: "daily_direct",
+            planName: row.planName,
+            claimableDays,
+            recipientName: user.fullName,
+            feesCents: 0,
+            requestedAt: now.toISOString(),
+            processedAt: now.toISOString(),
+          },
           createdAt: new Date(now.getTime() + 50),
         });
       }
@@ -215,6 +232,15 @@ export async function POST(
       };
     });
 
+    if (!("error" in result)) {
+      try {
+        await markInvestmentRenewalNotificationsRead(user.id, id);
+      } catch (error) {
+        console.error("markInvestmentRenewalNotificationsRead error:", error);
+      }
+      await safeEvaluateBadges(user.id);
+    }
+
     if ("error" in result) {
       if (result.error === "NOT_FOUND") {
         return NextResponse.json(
@@ -245,7 +271,9 @@ export async function POST(
 
     const baseMsg =
       result.mode === "direct_withdraw"
-        ? `Retrait quotidien direct de ${formatCurrency(result.payoutCents)} envoyé vers ${destination}.`
+        ? user.defaultPayoutType === "wave"
+          ? `Simulation Wave Money : ${formatCurrency(result.payoutCents)} de gains enregistrés. Aucun transfert réel n'a été effectué.`
+          : `Retrait quotidien direct de ${formatCurrency(result.payoutCents)} envoyé vers ${destination}.`
         : `${formatCurrency(result.payoutCents)} de gain quotidien ajoutés à votre solde disponible.`;
     const extraMsg = result.isNowCompleted
       ? ` Plan arrivé à échéance : votre capital de ${formatCurrency(result.capitalReturnCents)} a été restitué.`

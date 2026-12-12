@@ -13,6 +13,7 @@ const ALLOWED_TYPES = new Set([
   "daily_yield",
   "withdrawal",
   "capital_return",
+  "referral_bonus",
 ]);
 
 function escapeCsvCell(value: string): string {

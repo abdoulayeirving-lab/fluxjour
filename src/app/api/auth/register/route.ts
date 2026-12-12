@@ -10,6 +10,14 @@ import {
   toSafeUser,
 } from "@/lib/auth";
 import { ensurePlansSeeded } from "@/db/seed-data";
+import { safeEvaluateBadges } from "@/lib/badges";
+import {
+  createUserWithReferralCode,
+  getActiveReferrerByCode,
+  InvalidReferralCodeError,
+  REFERRAL_CODE_PATTERN,
+  REFERRAL_REWARD_CENTS,
+} from "@/lib/referrals";
 
 const registerSchema = z.object({
   fullName: z
@@ -26,6 +34,12 @@ const registerSchema = z.object({
     .string()
     .min(8, "Le mot de passe doit contenir au moins 8 caractères.")
     .max(128, "Le mot de passe est trop long."),
+  referralCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(REFERRAL_CODE_PATTERN, "Code de parrainage invalide.")
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -40,7 +54,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { fullName, email, password } = parsed.data;
+    const { fullName, email, password, referralCode } = parsed.data;
 
     await ensurePlansSeeded();
 
@@ -57,9 +71,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const [created] = await db
-      .insert(users)
-      .values({
+    const referrer = referralCode
+      ? await getActiveReferrerByCode(referralCode)
+      : null;
+    if (referralCode && !referrer) {
+      return NextResponse.json(
+        { error: "Ce code de parrainage n'est pas valide." },
+        { status: 400 }
+      );
+    }
+
+    const created = await createUserWithReferralCode({
         fullName,
         email,
         passwordHash: hashPassword(password),
@@ -69,20 +91,37 @@ export async function POST(request: Request) {
         defaultPayoutType: "mobile_money",
         defaultPayoutLabel: "Mobile Money principal",
         defaultPayoutValue: "Non renseigné",
-      })
-      .returning();
+        ...(referrer ? { referredByUserId: referrer.id } : {}),
+      });
+
+    if (!created) {
+      return NextResponse.json(
+        { error: "Un compte existe déjà avec cette adresse e-mail." },
+        { status: 409 }
+      );
+    }
 
     const { rawToken, expiresAt } = await createSession(created.id);
     await setSessionCookie(rawToken, expiresAt, request);
+
+    await safeEvaluateBadges(created.id);
 
     return NextResponse.json(
       {
         user: toSafeUser(created),
         message: "Compte créé avec succès.",
+        referralBonusGranted: Boolean(referrer),
+        referralRewardCents: referrer ? REFERRAL_REWARD_CENTS : 0,
       },
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof InvalidReferralCodeError) {
+      return NextResponse.json(
+        { error: "Ce code de parrainage n'est pas valide." },
+        { status: 400 }
+      );
+    }
     const pgCode =
       (error as { code?: string; cause?: { code?: string } })?.code ??
       (error as { cause?: { code?: string } })?.cause?.code;

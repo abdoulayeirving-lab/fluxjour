@@ -6,7 +6,7 @@ import { users } from "@/db/schema";
 import { getCurrentUser, toSafeUser } from "@/lib/auth";
 
 const payoutMethodSchema = z.object({
-  defaultPayoutType: z.enum(["sepa", "card", "mobile_money"]),
+  defaultPayoutType: z.enum(["wave", "sepa", "card", "mobile_money"]),
   defaultPayoutLabel: z
     .string()
     .trim()

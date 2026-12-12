@@ -7,6 +7,31 @@ import { getCurrentUser } from "@/lib/auth";
 import { generateTxReference } from "@/lib/yield";
 import { formatCurrency } from "@/lib/format";
 import { getUserWithdrawnTodayCents } from "@/lib/portfolio";
+import { getWithdrawalsForUser } from "@/lib/withdrawals";
+import { safeEvaluateBadges } from "@/lib/badges";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json(
+        { error: "Authentification requise." },
+        { status: 401 }
+      );
+    }
+
+    const { withdrawals, summary } = await getWithdrawalsForUser(user.id);
+    return NextResponse.json({ withdrawals, summary });
+  } catch (error) {
+    console.error("Withdrawals GET error:", error);
+    return NextResponse.json(
+      { error: "Impossible de charger les retraits." },
+      { status: 500 }
+    );
+  }
+}
 
 const withdrawSchema = z.object({
   amountFcfa: z
@@ -14,7 +39,7 @@ const withdrawSchema = z.object({
     .finite()
     .min(500, "Le montant minimum de retrait est de 500 FCFA.")
     .max(50_000_000, "Montant maximum par retrait : 50 000 000 FCFA."),
-  methodType: z.enum(["mobile_money", "sepa", "card"]).default("mobile_money"),
+  methodType: z.enum(["wave", "mobile_money", "sepa", "card"]).default("mobile_money"),
   destination: z
     .string()
     .trim()
@@ -23,7 +48,8 @@ const withdrawSchema = z.object({
   recipientName: z.string().trim().max(80).optional(),
 });
 
-const METHOD_PREFIX: Record<"mobile_money" | "sepa" | "card", string> = {
+const METHOD_PREFIX: Record<"wave" | "mobile_money" | "sepa" | "card", string> = {
+  wave: "Wave Money (Démo)",
   mobile_money: "Mobile Money",
   sepa: "Banque",
   card: "Carte",
@@ -83,9 +109,14 @@ export async function POST(request: Request) {
         : parsed.data.destination;
 
     const methodLabel = `${METHOD_PREFIX[parsed.data.methodType]} • ${maskedDest}`;
-    const description = parsed.data.recipientName
-      ? `Retrait instantané vers ${parsed.data.recipientName} (0 FCFA frais)`
-      : `Retrait quotidien instantané (0 FCFA frais)`;
+    const description =
+      parsed.data.methodType === "wave"
+        ? "Retrait Wave Money simulé ; aucun transfert réel n'a été effectué."
+        : parsed.data.recipientName
+          ? `Retrait instantané vers ${parsed.data.recipientName} (0 FCFA frais)`
+          : `Retrait quotidien instantané (0 FCFA frais)`;
+
+    const now = new Date();
 
     const result = await db.transaction(async (tx) => {
       const [debitedUser] = await tx
@@ -116,6 +147,16 @@ export async function POST(request: Request) {
           status: "completed",
           methodLabel,
           description,
+          metadata: {
+            channel: parsed.data.methodType,
+            source: "external",
+            destinationMasked: maskedDest,
+            recipientName: parsed.data.recipientName ?? null,
+            feesCents: 0,
+            requestedAt: now.toISOString(),
+            processedAt: now.toISOString(),
+          },
+          createdAt: now,
         })
         .returning();
 
@@ -132,10 +173,15 @@ export async function POST(request: Request) {
       );
     }
 
+    await safeEvaluateBadges(user.id);
+
     return NextResponse.json(
       {
         ...result,
-        message: `Retrait de ${formatCurrency(amountCents)} exécuté sans frais vers ${methodLabel}.`,
+        message:
+          parsed.data.methodType === "wave"
+            ? `Simulation Wave Money : ${formatCurrency(amountCents)} enregistrés vers ${methodLabel}. Aucun transfert réel n'a été effectué.`
+            : `Retrait de ${formatCurrency(amountCents)} exécuté sans frais vers ${methodLabel}.`,
       },
       { status: 201 }
     );
