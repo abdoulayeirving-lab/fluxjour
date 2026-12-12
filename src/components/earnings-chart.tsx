@@ -10,7 +10,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -31,12 +30,10 @@ interface EarningsChartProps {
 interface LiveChartPoint {
   timestamp: number;
   estimatedYieldFcfa: number;
-  simulatedYieldFcfa: number;
 }
 
 const LIVE_WINDOW_MS = 60 * 60 * 1000;
 const LIVE_STEP_MS = 30 * 1000;
-const LIVE_VISUAL_MOTION_SPEED = 12;
 const MINUTE_MS = 60 * 1000;
 const MIN_LIVE_ZOOM_MINUTES = 1;
 const MAX_LIVE_ZOOM_MINUTES = LIVE_WINDOW_MS / MINUTE_MS;
@@ -100,18 +97,12 @@ function getChartPlotBounds(container: HTMLDivElement) {
   return bounds && bounds.width > 0 ? bounds : container.getBoundingClientRect();
 }
 
-function getLiveYAxisMax(points: LiveChartPoint[], amplitudeFcfa: number) {
-  const stablePoints = points.slice(0, -1);
-  const highestStableValue = stablePoints.reduce(
-    (highest, point) =>
-      Math.max(
-        highest,
-        point.estimatedYieldFcfa,
-        point.simulatedYieldFcfa
-      ),
+function getLiveYAxisMax(points: LiveChartPoint[]) {
+  const highestValue = points.reduce(
+    (highest, point) => Math.max(highest, point.estimatedYieldFcfa),
     0
   );
-  const targetMax = Math.max(1, highestStableValue + amplitudeFcfa);
+  const targetMax = Math.max(1, highestValue);
   const roughStep = targetMax / 4;
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));
   const normalizedStep = roughStep / magnitude;
@@ -168,113 +159,55 @@ function formatTimeUtc(timestamp: number) {
 
 function getEstimatedYieldCents(
   investments: EnrichedInvestment[],
-  timestamp: number
+  timestamp: number,
+  periodStartMs: number
 ) {
   return investments.reduce((total, investment) => {
-    let accruedCents = investment.totalWithdrawnCents;
-
     if (
-      investment.status === "active" &&
-      investment.remainingDays > 0 &&
-      investment.dailyPayoutCents > 0
+      investment.status !== "active" ||
+      investment.remainingDays <= 0 ||
+      investment.dailyPayoutCents <= 0
     ) {
-      const lastClaimedMs = new Date(investment.lastClaimedAt).getTime();
-      const elapsedMs = Math.min(
-        Math.max(0, timestamp - lastClaimedMs),
-        investment.remainingDays * MS_PER_DAY
-      );
-      accruedCents += Math.floor(
-        (investment.dailyPayoutCents * elapsedMs) / MS_PER_DAY
-      );
+      return total;
     }
 
-    return total + accruedCents;
+    const lastClaimedMs = new Date(investment.lastClaimedAt).getTime();
+    const investmentStartedMs = new Date(investment.startedAt).getTime();
+    const cycleStartMs = Math.max(
+      periodStartMs,
+      investmentStartedMs,
+      lastClaimedMs
+    );
+    const cycleEndMs =
+      lastClaimedMs + investment.remainingDays * MS_PER_DAY;
+    const elapsedMs = Math.max(
+      0,
+      Math.min(timestamp, cycleEndMs) - cycleStartMs
+    );
+
+    return total + (investment.dailyPayoutCents * elapsedMs) / MS_PER_DAY;
   }, 0);
-}
-
-function getBucketNoise(bucket: number) {
-  let value = bucket | 0;
-  value = Math.imul(value ^ (value >>> 16), 0x7feb352d);
-  value = Math.imul(value ^ (value >>> 15), 0x846ca68b);
-  value ^= value >>> 16;
-  return ((value >>> 0) / 0xffffffff) * 2 - 1;
-}
-
-function getNoiseAt(timestamp: number, intervalMs: number) {
-  const position = timestamp / intervalMs;
-  const bucket = Math.floor(position);
-  const progress = position - bucket;
-  const start = getBucketNoise(bucket);
-  const end = getBucketNoise(bucket + 1);
-  return start + (end - start) * progress;
-}
-
-function getVisualWave(timestamp: number) {
-  const shortVariations = getNoiseAt(timestamp, 2 * 60 * 1000);
-  const broadVariations = getNoiseAt(timestamp, 7 * 60 * 1000);
-  return shortVariations * 0.72 + broadVariations * 0.28;
 }
 
 function buildLiveSeries(
   investments: EnrichedInvestment[],
-  nowMs: number,
-  visualAmplitudeFcfa: number,
-  visualMotionSpeed: number
+  startMs: number,
+  endMs: number
 ): LiveChartPoint[] {
-  const latestStableTimestamp =
-    Math.floor(nowMs / LIVE_STEP_MS) * LIVE_STEP_MS;
-  const startMs = latestStableTimestamp - LIVE_WINDOW_MS;
-  const timestamps: number[] = [];
+  const timestamps = [startMs];
+  const firstStepMs = Math.ceil(startMs / LIVE_STEP_MS) * LIVE_STEP_MS;
 
-  for (
-    let timestamp = startMs;
-    timestamp <= latestStableTimestamp;
-    timestamp += LIVE_STEP_MS
-  ) {
-    timestamps.push(timestamp);
+  for (let timestamp = firstStepMs; timestamp < endMs; timestamp += LIVE_STEP_MS) {
+    if (timestamp > startMs) timestamps.push(timestamp);
   }
 
-  const points = timestamps.map((timestamp) => {
-    const estimatedYieldFcfa =
-      getEstimatedYieldCents(investments, timestamp) / 100;
-    const visualVariation =
-      getVisualWave(timestamp) * visualAmplitudeFcfa;
+  if (endMs > startMs) timestamps.push(endMs);
 
-    return {
-      timestamp,
-      estimatedYieldFcfa,
-      simulatedYieldFcfa:
-        Math.round(Math.max(0, estimatedYieldFcfa + visualVariation) * 100) /
-        100,
-    };
-  });
-
-  if (nowMs > latestStableTimestamp) {
-    const progress =
-      (nowMs - latestStableTimestamp) / LIVE_STEP_MS;
-    const stableWave = getVisualWave(nowMs);
-    const motionTimestamp = nowMs * visualMotionSpeed;
-    const movingWave =
-      getNoiseAt(motionTimestamp, LIVE_STEP_MS / 2) * 0.7 +
-      getNoiseAt(motionTimestamp, 4 * MINUTE_MS) * 0.3;
-    const motionStrength = visualMotionSpeed > 1 ? 0.85 : 0;
-    const tipWave =
-      stableWave +
-      movingWave * motionStrength * Math.sin(Math.PI * progress);
-    const estimatedYieldFcfa =
-      getEstimatedYieldCents(investments, nowMs) / 100;
-
-    points.push({
-      timestamp: nowMs,
-      estimatedYieldFcfa,
-      simulatedYieldFcfa:
-        Math.round(
-          Math.max(0, estimatedYieldFcfa + tipWave * visualAmplitudeFcfa) * 100
-        ) / 100,
-    });
-  }
-
-  return points;
+  return timestamps.map((timestamp) => ({
+    timestamp,
+    estimatedYieldFcfa:
+      getEstimatedYieldCents(investments, timestamp, startMs) / 100,
+  }));
 }
 
 export function EarningsChart({
@@ -305,7 +238,6 @@ export function EarningsChart({
     offsetMinutes: 0,
   });
   const [nowMs, setNowMs] = useState(() => new Date(serverNow).getTime());
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [isPanningChart, setIsPanningChart] = useState(false);
   const chartInteractionRef = useRef<HTMLDivElement>(null);
   const pointerPositionsRef = useRef(new Map<number, PointerPosition>());
@@ -316,8 +248,6 @@ export function EarningsChart({
   const liveViewStartMs = liveViewEndMs - liveView.windowMinutes * MINUTE_MS;
   const maxLiveOffsetMinutes =
     MAX_LIVE_ZOOM_MINUTES - liveView.windowMinutes;
-  const visualMotionSpeed = prefersReducedMotion ? 1 : LIVE_VISUAL_MOTION_SPEED;
-
   const data = range === "14d" ? series14d : series30d;
   const totalInRange = data.reduce((sum, p) => sum + p.dailyYieldFcfa, 0);
   const activeInvestments = investments.filter(
@@ -326,42 +256,18 @@ export function EarningsChart({
       investment.remainingDays > 0 &&
       investment.dailyPayoutCents > 0
   );
-  const dailyRunRateFcfa =
-    activeInvestments.reduce(
-      (total, investment) => total + investment.dailyPayoutCents,
-      0
-    ) / 100;
-  const visualAmplitudeFcfa = Math.max(
-    0.02,
-    (dailyRunRateFcfa / 24) * 1.25
-  );
   const liveSeries = useMemo(
-    () =>
-      buildLiveSeries(
-        investments,
-        liveNowMs,
-        visualAmplitudeFcfa,
-        visualMotionSpeed
-      ),
-    [investments, liveNowMs, visualAmplitudeFcfa, visualMotionSpeed]
-  );
-  const visibleLiveSeries = useMemo(
-    () =>
-      liveSeries.filter(
-        (point) =>
-          point.timestamp >= liveViewStartMs &&
-          point.timestamp <= liveViewEndMs
-      ),
-    [liveSeries, liveViewEndMs, liveViewStartMs]
+    () => buildLiveSeries(investments, liveViewStartMs, liveViewEndMs),
+    [investments, liveViewEndMs, liveViewStartMs]
   );
   const computedLiveYAxisMax = useMemo(
-    () => getLiveYAxisMax(visibleLiveSeries, visualAmplitudeFcfa),
-    [visibleLiveSeries, visualAmplitudeFcfa]
+    () => getLiveYAxisMax(liveSeries),
+    [liveSeries]
   );
   const [liveYAxisMax, setLiveYAxisMax] = useState(computedLiveYAxisMax);
   const previousLiveViewRef = useRef(liveView);
   const estimatedYieldFcfa =
-    getEstimatedYieldCents(investments, liveNowMs) / 100;
+    getEstimatedYieldCents(investments, liveViewEndMs, liveViewStartMs) / 100;
 
   const handleChartWheel = useCallback((event: WheelEvent) => {
     const container = chartInteractionRef.current;
@@ -578,15 +484,6 @@ export function EarningsChart({
   }, [serverNowMs]);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updatePreference = () => setPrefersReducedMotion(mediaQuery.matches);
-
-    updatePreference();
-    mediaQuery.addEventListener("change", updatePreference);
-    return () => mediaQuery.removeEventListener("change", updatePreference);
-  }, []);
-
-  useEffect(() => {
     const previousView = previousLiveViewRef.current;
     const viewChanged =
       previousView.windowMinutes !== liveView.windowMinutes ||
@@ -607,12 +504,12 @@ export function EarningsChart({
         <div>
           <h2 className="text-base font-bold tracking-tight text-slate-900">
             {view === "live"
-              ? "Revenu estimé en direct"
+              ? "Gains estimés en direct"
               : "Historique des gains quotidiens"}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             {view === "live" ? (
-            "Point final animé chaque seconde · valeurs au centime · heure UTC"
+              "Montant calculé depuis le début de la période affichée · heure UTC"
             ) : (
               <>
                 Total encaissé sur la période :{" "}
@@ -730,25 +627,20 @@ export function EarningsChart({
               <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-medium text-slate-500">
-                    Revenu total estimé
+                    Gains estimés sur la période
                   </p>
                   <p className="font-num text-xl font-bold tracking-tight text-emerald-700">
                     +{formatFcfaEstimate(estimatedYieldFcfa)} FCFA
                   </p>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 motion-safe:animate-pulse motion-reduce:animate-none" />
-                  Simulation visuelle
+                  Estimation selon vos investissements
                 </span>
               </div>
               <div className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-3 border-t-2 border-emerald-600" />
-                  Courbe simulée
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 border-t-2 border-dashed border-slate-500" />
-                  Projection fixe
+                  Gains estimés
                 </span>
               </div>
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -848,7 +740,7 @@ export function EarningsChart({
               >
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart
-                    data={visibleLiveSeries}
+                    data={liveSeries}
                     margin={{ top: 6, right: 6, left: 0, bottom: 0 }}
                   >
                     <defs>
@@ -897,11 +789,9 @@ export function EarningsChart({
                         fontSize: "12px",
                       }}
                       labelFormatter={(value) => formatTimeUtc(Number(value))}
-                      formatter={(value, name) => [
+                      formatter={(value) => [
                         `+${formatFcfaEstimate(Number(value ?? 0))} FCFA`,
-                        name === "Projection fixe"
-                          ? "Projection fixe"
-                          : "Simulation visuelle",
+                        "Gains estimés",
                       ]}
                       labelStyle={{
                         color: "#0F172A",
@@ -910,9 +800,9 @@ export function EarningsChart({
                       }}
                     />
                     <Area
-                      type="natural"
-                      dataKey="simulatedYieldFcfa"
-                      name="Simulation visuelle"
+                      type="monotone"
+                      dataKey="estimatedYieldFcfa"
+                      name="Gains estimés"
                       stroke="#059669"
                       strokeWidth={2.25}
                       strokeLinecap="round"
@@ -928,7 +818,7 @@ export function EarningsChart({
                       dot={(props) => {
                         const { cx, cy, index } = props;
                         if (
-                          index !== visibleLiveSeries.length - 1 ||
+                          index !== liveSeries.length - 1 ||
                           cx === undefined ||
                           cy === undefined
                         ) {
@@ -937,7 +827,7 @@ export function EarningsChart({
 
                         return (
                           <g transform={`translate(${cx}, ${cy})`}>
-                            <title>Fin de la courbe simulée</title>
+                            <title>Fin de l’estimation</title>
                             <circle
                               r={4}
                               fill="#059669"
@@ -948,25 +838,13 @@ export function EarningsChart({
                         );
                       }}
                     />
-                    <Line
-                      type="linear"
-                      dataKey="estimatedYieldFcfa"
-                      name="Projection fixe"
-                      stroke="#64748B"
-                      strokeWidth={1.5}
-                      strokeDasharray="4 4"
-                      dot={false}
-                      activeDot={false}
-                      isAnimationActive={false}
-                    />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                La courbe pleine est une simulation visuelle en dents de scie;
-                ligne pointillée et le montant ci-dessus suivent les taux fixes.
-                Les variations simulées ne changent ni votre solde ni vos
-                retraits.
+                La courbe repart de zéro au début de la période affichée. Sa
+                pente augmente avec le montant investi actif et le temps écoulé.
+                Cette estimation ne modifie ni votre solde ni vos retraits.
               </p>
             </div>
           )
