@@ -9,6 +9,14 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is required");
 }
 
+const databaseConnectionUrl = new URL(databaseUrl);
+if (
+  databaseConnectionUrl.hostname.endsWith(".pooler.supabase.com") &&
+  (databaseConnectionUrl.port === "" || databaseConnectionUrl.port === "5432")
+) {
+  databaseConnectionUrl.port = "6543";
+}
+
 const databaseSslCaConfig = process.env.DATABASE_SSL_CA?.trim();
 const databaseSslCa = databaseSslCaConfig
   ? databaseSslCaConfig.includes("-----BEGIN CERTIFICATE-----")
@@ -23,7 +31,7 @@ const globalForDb = globalThis as typeof globalThis & {
 export const pool =
   globalForDb.__arenaNextJsPostgresqlPool ??
   new Pool({
-    connectionString: databaseUrl,
+    connectionString: databaseConnectionUrl.toString(),
     max: 1,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
