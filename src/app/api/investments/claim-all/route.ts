@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const mode = parsed.success && parsed.data ? parsed.data.mode : "balance";
     const payoutPrefix =
       user.defaultPayoutType === "wave"
-        ? "Wave Money (Démo)"
+        ? "Wave Money"
         : user.defaultPayoutType === "mobile_money"
           ? "Mobile Money"
           : user.defaultPayoutType === "card"

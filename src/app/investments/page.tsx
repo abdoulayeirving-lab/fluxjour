@@ -15,7 +15,7 @@ export default async function InvestmentsPage() {
   const data = await getUserDashboardData(user);
   const payoutPrefix =
     user.defaultPayoutType === "wave"
-      ? "Wave Money (Démo)"
+      ? "Wave Money"
       : user.defaultPayoutType === "mobile_money"
         ? "Mobile Money"
         : user.defaultPayoutType === "card"

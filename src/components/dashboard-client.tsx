@@ -81,7 +81,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const firstName = user.fullName.split(" ")[0];
   const payoutPrefix =
     user.defaultPayoutType === "wave"
-      ? "Wave Money (Démo)"
+      ? "Wave Money"
       : user.defaultPayoutType === "mobile_money"
         ? "Mobile Money"
         : user.defaultPayoutType === "card"

@@ -752,7 +752,7 @@ function WithdrawModalContent({
           </label>
           <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              { id: "wave" as const, label: "Wave Money (Démo)", brand: "wave" as const },
+              { id: "wave" as const, label: "Wave Money", brand: "wave" as const },
               { id: "mobile_money" as const, label: "Mobile Money", brand: "mobile_money" as const },
               { id: "sepa" as const, label: "Virement" },
               { id: "card" as const, label: "Carte bancaire", brand: "card" as const },
@@ -906,7 +906,7 @@ export function ClaimYieldModal({
         data.message,
         "success",
         mode === "direct_withdraw" &&
-          defaultDestination.startsWith("Wave Money (Démo)")
+          defaultDestination.startsWith("Wave Money")
           ? "Simulation Wave Money"
           : "Gain quotidien versé"
       );

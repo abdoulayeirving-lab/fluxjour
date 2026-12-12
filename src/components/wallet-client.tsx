@@ -446,7 +446,7 @@ export function WalletClient({ initialData }: WalletClientProps) {
               </span>
               <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-4">
                 {[
-                  { id: "wave" as const, label: "Wave Money (Démo)", brand: "wave" as const },
+                  { id: "wave" as const, label: "Wave Money", brand: "wave" as const },
                   { id: "mobile_money" as const, label: "Mobile Money", brand: "mobile_money" as const },
                   { id: "sepa" as const, label: "Virement bancaire" },
                   { id: "card" as const, label: "Carte bancaire", brand: "card" as const },
@@ -578,7 +578,7 @@ export function WalletClient({ initialData }: WalletClientProps) {
                   }
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-900 outline-none focus:border-emerald-600 sm:py-2.5 sm:text-sm"
                 >
-                  <option value="wave">Wave Money (Démo)</option>
+                  <option value="wave">Wave Money</option>
                   <option value="mobile_money">
                     Mobile Money (Orange / MTN / Moov)
                   </option>
@@ -710,7 +710,7 @@ export function WalletClient({ initialData }: WalletClientProps) {
         totalAllCount={summary.claimableCount}
         defaultDestination={`${
           user.defaultPayoutType === "wave"
-            ? "Wave Money (Démo)"
+            ? "Wave Money"
             : user.defaultPayoutType === "mobile_money"
               ? "Mobile Money"
               : user.defaultPayoutType === "card"

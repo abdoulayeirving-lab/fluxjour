@@ -49,7 +49,7 @@ const withdrawSchema = z.object({
 });
 
 const METHOD_PREFIX: Record<"wave" | "mobile_money" | "sepa" | "card", string> = {
-  wave: "Wave Money (Démo)",
+  wave: "Wave Money",
   mobile_money: "Mobile Money",
   sepa: "Banque",
   card: "Carte",
