@@ -249,6 +249,36 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       </div>
 
       <section
+        aria-label="Synthèse du portefeuille"
+        className="hidden gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 md:grid md:grid-cols-4"
+      >
+        <div className="bg-white px-4 py-4 sm:px-5">
+          <p className="text-[11px] font-medium text-slate-500">Solde disponible</p>
+          <p className="mt-1.5 font-num text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+            {formatCurrency(summary.availableBalanceCents)}
+          </p>
+        </div>
+        <div className="bg-white px-4 py-4 sm:px-5">
+          <p className="text-[11px] font-medium text-slate-500">Patrimoine total</p>
+          <p className="mt-1.5 font-num text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+            {formatCurrency(summary.totalPortfolioCents)}
+          </p>
+        </div>
+        <div className="bg-white px-4 py-4 sm:px-5">
+          <p className="text-[11px] font-medium text-slate-500">Retrait disponible</p>
+          <p className="mt-1.5 font-num text-lg font-bold tracking-tight text-emerald-700 sm:text-xl">
+            {formatCurrency(summary.claimableNowCents)}
+          </p>
+        </div>
+        <div className="bg-white px-4 py-4 sm:px-5">
+          <p className="text-[11px] font-medium text-slate-500">Investissements actifs</p>
+          <p className="mt-1.5 font-num text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+            {summary.activeInvestmentsCount}
+          </p>
+        </div>
+      </section>
+
+      <section
         aria-labelledby="next-action-title"
         className="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
       >
