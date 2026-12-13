@@ -28,6 +28,9 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://fluxjour.vercel.app"),
+  icons: {
+    icon: [{ url: "/favicon.png", type: "image/png", sizes: "192x192" }],
+  },
   title: {
     default: "FluxJour — Simulation d’investissement en FCFA",
     template: "%s | FluxJour",
