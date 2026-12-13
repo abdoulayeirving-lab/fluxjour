@@ -783,8 +783,8 @@ export function EarningsChart({
                         x2="0"
                         y2="1"
                       >
-                        <stop offset="0%" stopColor="#059669" stopOpacity={0.2} />
-                        <stop offset="100%" stopColor="#059669" stopOpacity={0} />
+                        <stop offset="0%" stopColor="#F28C18" stopOpacity={0.24} />
+                        <stop offset="100%" stopColor="#F28C18" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid
@@ -832,10 +832,10 @@ export function EarningsChart({
                       }}
                     />
                     <Area
-                      type="monotone"
+                      type="linear"
                       dataKey="estimatedYieldFcfa"
                       name="Gains estimés"
-                      stroke="#059669"
+                      stroke="#F28C18"
                       strokeWidth={2.25}
                       strokeLinecap="round"
                       strokeLinejoin="round"
