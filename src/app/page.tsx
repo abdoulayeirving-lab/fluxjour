@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ArrowRight, Check, Crown } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
@@ -12,6 +13,12 @@ import { DemoLoginButton } from "@/components/demo-login-button";
 import { getPlatformMeta, PlatformBadge } from "@/components/platform-badge";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default async function HomePage() {
   const user = await getCurrentUser();

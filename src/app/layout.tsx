@@ -27,9 +27,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "FluxJour — Investissement Réseaux Sociaux en FCFA",
+  metadataBase: new URL("https://fluxjour.vercel.app"),
+  title: {
+    default: "FluxJour — Simulation d’investissement en FCFA",
+    template: "%s | FluxJour",
+  },
   description:
-    "10 packs d'investissement fixes en FCFA de 3 000 à 2 000 000 FCFA (TikTok, Snapchat, WhatsApp, Facebook, Instagram, X, YouTube, Chrome, Google, Amazon) avec retrait quotidien.",
+    "Découvrez la plateforme de démonstration FluxJour : packs fictifs, rendements simulés et suivi de portefeuille en FCFA. Aucun paiement ni transfert d'argent réel.",
   verification: {
     google: "kSPAtr9zE3MYiqjz15YTw88IeZxYDoW8_bId-CHhi4w",
   },

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import {
   BookOpen,
   CheckCircle2,
@@ -21,6 +22,15 @@ import { db } from "@/db";
 import { learningProgress } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { safeEvaluateBadges } from "@/lib/badges";
+
+export const metadata: Metadata = {
+  title: "Centre d’apprentissage financier",
+  description:
+    "Articles pédagogiques sur les bases de l’investissement, les rendements, les risques, les retraits et la sécurité.",
+  alternates: {
+    canonical: "/apprentissage",
+  },
+};
 
 export const dynamic = "force-dynamic";
 

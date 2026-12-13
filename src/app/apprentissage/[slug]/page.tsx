@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Clock, GraduationCap } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
@@ -12,6 +13,33 @@ import { learningProgress } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const article = getLearningArticle(slug);
+
+  if (!article) {
+    return {
+      title: "Article introuvable",
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  return {
+    title: article.title,
+    description: article.summary,
+    alternates: {
+      canonical: `/apprentissage/${article.slug}`,
+    },
+  };
+}
 
 export default async function LearningArticlePage({
   params,

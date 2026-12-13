@@ -1,9 +1,19 @@
+import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
 import { isAdminUser } from "@/lib/admin";
 import { getPlans } from "@/lib/portfolio";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { PlansClient } from "@/components/plans-client";
+
+export const metadata: Metadata = {
+  title: "Plans de démonstration en FCFA",
+  description:
+    "Comparez les packs fictifs FluxJour, leurs montants, leurs durées et leurs projections simulées en FCFA. Aucun investissement ni paiement réel.",
+  alternates: {
+    canonical: "/plans",
+  },
+};
 
 export const dynamic = "force-dynamic";
 
