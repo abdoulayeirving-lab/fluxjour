@@ -195,9 +195,7 @@ function getIrregularGrowthMultiplier(timestamp: number) {
   value = Math.imul(value ^ (value >>> 16), 0x7feb352d);
   value = Math.imul(value ^ (value >>> 15), 0x846ca68b);
   value ^= value >>> 16;
-  const variation = ((value >>> 0) / 0xffffffff) * 2 - 1;
-
-  return 1 + variation * 1.8;
+  return (value >>> 0) / 0xffffffff;
 }
 
 function buildLiveSeries(
@@ -213,37 +211,33 @@ function buildLiveSeries(
   }
 
   if (endMs > startMs) timestamps.push(endMs);
+  const finalEstimateCents = getEstimatedYieldCents(investments, endMs, startMs);
+  const durationMs = Math.max(1, endMs - startMs);
 
-  let previousEstimateCents = 0;
-  let irregularEstimateCents = 0;
-  const irregularPoints = timestamps.map((timestamp) => {
-    const estimateCents = getEstimatedYieldCents(
-      investments,
-      timestamp,
-      startMs
-    );
-    const accruedSincePreviousPoint = Math.max(
-      0,
-      estimateCents - previousEstimateCents
-    );
-    const growthMultiplier =
-      timestamp === endMs ? 1 : getIrregularGrowthMultiplier(timestamp);
-    irregularEstimateCents = Math.max(
-      0,
-      irregularEstimateCents + accruedSincePreviousPoint * growthMultiplier
-    );
-    previousEstimateCents = estimateCents;
+  return timestamps.map((timestamp, index) => {
+    const progress =
+      timestamps.length <= 1
+        ? 1
+        : clamp((timestamp - startMs) / durationMs, 0, 1);
+    const baselineCents = finalEstimateCents * progress;
+    const volatilityEnvelope =
+      timestamps.length <= 1 ? 0 : Math.sin(Math.PI * progress);
+    const marketNoise = getIrregularGrowthMultiplier(timestamp) * 2 - 1;
+    const marketWave =
+      Math.sin(progress * Math.PI * 6) * 0.048 +
+      Math.sin(progress * Math.PI * 14 + 0.9) * 0.026 +
+      marketNoise * 0.018;
+    const visualDeviationCents =
+      finalEstimateCents * marketWave * volatilityEnvelope;
+    const estimatedYieldFcfa =
+      index === 0
+        ? 0
+        : index === timestamps.length - 1
+          ? finalEstimateCents / 100
+          : Math.max(0, (baselineCents + visualDeviationCents) / 100);
 
-    return { timestamp, irregularEstimateCents };
+    return { timestamp, estimatedYieldFcfa };
   });
-  const finalEstimateCents = previousEstimateCents;
-  const normalizationFactor =
-    irregularEstimateCents > 0 ? finalEstimateCents / irregularEstimateCents : 0;
-
-  return irregularPoints.map(({ timestamp, irregularEstimateCents: value }) => ({
-    timestamp,
-    estimatedYieldFcfa: (value * normalizationFactor) / 100,
-  }));
 }
 
 export function EarningsChart({
@@ -511,13 +505,23 @@ export function EarningsChart({
   };
 
   useEffect(() => {
+    if (view !== "live" || activeInvestments.length === 0) return;
+
     const clockOffsetMs = serverNowMs - Date.now();
     const updateTime = () => setNowMs(Date.now() + clockOffsetMs);
 
     updateTime();
     const intervalId = window.setInterval(updateTime, 1000);
-    return () => window.clearInterval(intervalId);
-  }, [serverNowMs]);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") updateTime();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [activeInvestments.length, serverNowMs, view]);
 
   useEffect(() => {
     const previousView = previousLiveViewRef.current;
@@ -878,10 +882,11 @@ export function EarningsChart({
                 </ResponsiveContainer>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                La courbe repart de zéro. Sa progression irrégulière illustre le
-                rendement estimé : la pente dépend des investissements actifs,
-                et son montant final correspond à l’estimation calculée. Elle
-                ne modifie ni votre solde ni vos retraits.
+                La courbe commence à zéro et présente des variations haut/bas
+                comme une cotation boursière. Il s’agit d’une projection
+                stylisée : son montant final correspond à l’estimation calculée
+                selon vos investissements actifs. Elle ne modifie ni votre solde
+                ni vos retraits.
               </p>
             </div>
           )
