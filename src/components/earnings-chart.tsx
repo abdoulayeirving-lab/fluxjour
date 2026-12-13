@@ -35,7 +35,7 @@ interface LiveChartPoint {
 const LIVE_WINDOW_MS = 60 * 60 * 1000;
 const LIVE_STEP_MS = 30 * 1000;
 const MINUTE_MS = 60 * 1000;
-const IRREGULAR_GROWTH_BUCKET_MS = 2 * MINUTE_MS;
+const IRREGULAR_GROWTH_BUCKET_MS = LIVE_STEP_MS;
 const MIN_LIVE_ZOOM_MINUTES = 1;
 const MAX_LIVE_ZOOM_MINUTES = LIVE_WINDOW_MS / MINUTE_MS;
 
@@ -197,7 +197,7 @@ function getIrregularGrowthMultiplier(timestamp: number) {
   value ^= value >>> 16;
   const variation = ((value >>> 0) / 0xffffffff) * 2 - 1;
 
-  return 1 + variation * 0.45;
+  return 1 + variation * 1.8;
 }
 
 function buildLiveSeries(
@@ -226,8 +226,12 @@ function buildLiveSeries(
       0,
       estimateCents - previousEstimateCents
     );
-    irregularEstimateCents +=
-      accruedSincePreviousPoint * getIrregularGrowthMultiplier(timestamp);
+    const growthMultiplier =
+      timestamp === endMs ? 1 : getIrregularGrowthMultiplier(timestamp);
+    irregularEstimateCents = Math.max(
+      0,
+      irregularEstimateCents + accruedSincePreviousPoint * growthMultiplier
+    );
     previousEstimateCents = estimateCents;
 
     return { timestamp, irregularEstimateCents };
