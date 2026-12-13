@@ -18,6 +18,21 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/",
   },
+  openGraph: {
+    type: "website",
+    url: "/",
+    title: "FluxJour — Simulation d’investissement en FCFA",
+    description:
+      "Découvrez la plateforme de démonstration FluxJour : packs fictifs, rendements simulés et suivi de portefeuille en FCFA. Aucun paiement ni transfert d'argent réel.",
+    siteName: "FluxJour",
+  },
+};
+
+const websiteJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "FluxJour",
+  url: "https://fluxjour.vercel.app/",
 };
 
 export default async function HomePage() {
@@ -33,6 +48,12 @@ export default async function HomePage() {
       <SiteHeader user={null} />
 
       <main>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
         {/* Hero Section */}
         <section className="border-b border-slate-200/80 bg-white">
           <div className="mx-auto max-w-7xl px-3.5 py-6 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
